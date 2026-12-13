@@ -15,7 +15,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import in.masalabox.foodiesapi.entity.FoodEntity;
 import in.masalabox.foodiesapi.entity.OrderEntity;
+import in.masalabox.foodiesapi.io.OrderItem;
+import in.masalabox.foodiesapi.io.OrderRequest;
 import in.masalabox.foodiesapi.io.PaymentStatusRequest;
 import in.masalabox.foodiesapi.repository.CartRepository;
 import in.masalabox.foodiesapi.repository.FoodRepository;
@@ -92,6 +95,32 @@ class OrderServicePaymentStatusTests {
         assertEquals("succeeded", order.getPaymentStatus());
         assertEquals("Paid", order.getOrderStatus());
         verify(orderRepository, never()).save(order);
+    }
+
+    @Test
+    void unavailableFoodIsRejectedBeforePaymentOrderCreation() {
+        OrderItem item = OrderItem.builder()
+                .foodId("food-1")
+                .quantity(1)
+                .build();
+        OrderRequest request = OrderRequest.builder()
+                .orderedItems(java.util.List.of(item))
+                .build();
+        FoodEntity food = FoodEntity.builder()
+                .id("food-1")
+                .name("Biryani")
+                .available(false)
+                .build();
+        when(userService.findByUserId()).thenReturn("user-1");
+        when(foodRepository.findById("food-1")).thenReturn(Optional.of(food));
+
+        org.springframework.web.server.ResponseStatusException exception =
+                org.junit.jupiter.api.Assertions.assertThrows(
+                        org.springframework.web.server.ResponseStatusException.class,
+                        () -> orderService.createPaymentOrder(request));
+
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT, exception.getStatusCode());
+        verify(orderRepository, never()).save(org.mockito.ArgumentMatchers.any());
     }
 
     @Test

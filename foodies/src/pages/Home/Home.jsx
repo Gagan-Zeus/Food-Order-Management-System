@@ -5,6 +5,7 @@ import ExploreMenu from "../../components/ExploreMenu/ExploreMenu";
 import FoodDisplay from "../../components/FoodDisplay/FoodDisplay";
 import { StoreContext } from "../../context/StoreContext";
 import { calculateCartTotals, getCartItemCount } from "../../util/cartUtils";
+import { isFoodAvailable } from "../../util/foodAvailability";
 import "./Home.css";
 
 const Home = () => {
@@ -55,7 +56,7 @@ const Home = () => {
                     <div className="mini-quantity">
                       <button type="button" onClick={() => decreaseQty(food.id)} aria-label="Decrease quantity"><i className="bi bi-dash" /></button>
                       <b>{quantities[food.id]}</b>
-                      <button type="button" onClick={() => increaseQty(food.id)} aria-label="Increase quantity"><i className="bi bi-plus" /></button>
+                      <button type="button" disabled={!isFoodAvailable(food)} onClick={() => increaseQty(food.id)} aria-label={`Increase quantity of ${food.name}`}><i className="bi bi-plus" /></button>
                     </div>
                   </div>
                 </div>

@@ -9,6 +9,7 @@ import {
   deleteFromCart,
 } from "../service/cartService";
 import { fallbackFoods } from "../assets/assets";
+import { isFoodAvailable } from "../util/foodAvailability";
 
 export const StoreContext = createContext(null);
 
@@ -19,10 +20,23 @@ export const StoreContextProvider = (props) => {
   const [token, setToken] = useState("");
 
   const increaseQty = async (foodId, amount = 1) => {
+    const food = foodList.find((item) => String(item.id) === String(foodId));
+    if (food && !isFoodAvailable(food)) return;
     const qty = Number(amount) || 1;
     setQuantities((prev) => ({ ...prev, [foodId]: (prev[foodId] || 0) + qty }));
     if (token) {
-      await addToCart(foodId, qty);
+      try {
+        await addToCart(foodId, qty);
+      } catch (error) {
+        setQuantities((prev) => {
+          const next = { ...prev };
+          const restoredQuantity = (next[foodId] || 0) - qty;
+          if (restoredQuantity > 0) next[foodId] = restoredQuantity;
+          else delete next[foodId];
+          return next;
+        });
+        throw error;
+      }
     }
   };
 
@@ -37,8 +51,21 @@ export const StoreContextProvider = (props) => {
     });
 
     if (token) {
-      for (const item of items) {
-        await addToCart(item.foodId, Number(item.quantity) || 1);
+      try {
+        for (const item of items) {
+          await addToCart(item.foodId, Number(item.quantity) || 1);
+        }
+      } catch (error) {
+        setQuantities((prev) => {
+          const next = { ...prev };
+          items.forEach(({ foodId, quantity }) => {
+            const restoredQuantity = (next[foodId] || 0) - (Number(quantity) || 1);
+            if (restoredQuantity > 0) next[foodId] = restoredQuantity;
+            else delete next[foodId];
+          });
+          return next;
+        });
+        throw error;
       }
     }
   };

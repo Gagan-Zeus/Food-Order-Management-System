@@ -3,6 +3,7 @@ import { StoreContext } from "../../context/StoreContext";
 import "./Cart.css";
 import { Link, useNavigate } from "react-router-dom";
 import { calculateCartTotals, getCartItemCount } from "../../util/cartUtils";
+import { isFoodAvailable } from "../../util/foodAvailability";
 
 const Cart = () => {
   const navigate = useNavigate();
@@ -11,8 +12,10 @@ const Cart = () => {
   const [cartError, setCartError] = useState("");
   const [updatingId, setUpdatingId] = useState(null);
   const cartItems = foodList.filter((food) => quantities[food.id] > 0);
+  const availableCartItems = cartItems.filter(isFoodAvailable);
+  const unavailableCartItems = cartItems.filter((food) => !isFoodAvailable(food));
   const itemCount = getCartItemCount(cartItems, quantities);
-  const { subtotal, shipping, tax, total } = calculateCartTotals(cartItems, quantities);
+  const { subtotal, shipping, tax, total } = calculateCartTotals(availableCartItems, quantities);
 
   const updateCart = async (action, id) => {
     setCartError("");
@@ -40,6 +43,7 @@ const Cart = () => {
       </header>
 
       {cartError && <p className="foodly-cart__error" role="alert">{cartError}</p>}
+      {unavailableCartItems.length > 0 && <p className="foodly-cart__error" role="alert">{unavailableCartItems.map((food) => food.name).join(", ")} {unavailableCartItems.length === 1 ? "is" : "are"} currently unavailable. Remove {unavailableCartItems.length === 1 ? "it" : "them"} to continue to checkout.</p>}
 
       <div className="foodly-cart__layout">
         <section className="foodly-cart__items" aria-labelledby="cart-items-heading">
@@ -64,15 +68,15 @@ const Cart = () => {
                   <div className="foodly-cart__item-info">
                     <span className="foodly-cart__category">{food.category}</span>
                     <h3><Link to={`/food/${food.id}`}>{food.name}</Link></h3>
-                    <p>₹{Number(food.price).toFixed(2)} each</p>
+                    <p>{isFoodAvailable(food) ? `₹${Number(food.price).toFixed(2)} each` : "Currently unavailable — remove this item"}</p>
                   </div>
                   <div className="foodly-cart__quantity" aria-label={`Quantity for ${food.name}`}>
                     <button type="button" disabled={updatingId !== null} aria-label={`Decrease quantity of ${food.name}`} onClick={() => updateCart(decreaseQty, food.id)}>−</button>
                     <output aria-label={`${food.name} quantity`} aria-live="polite">{quantities[food.id]}</output>
-                    <button type="button" disabled={updatingId !== null} aria-label={`Increase quantity of ${food.name}`} onClick={() => updateCart(increaseQty, food.id)}>+</button>
+                    <button type="button" disabled={updatingId !== null || !isFoodAvailable(food)} aria-label={`Increase quantity of ${food.name}`} onClick={() => updateCart(increaseQty, food.id)}>+</button>
                   </div>
                   <div className="foodly-cart__item-total">
-                    <strong>₹{(food.price * quantities[food.id]).toFixed(2)}</strong>
+                    <strong>{isFoodAvailable(food) ? `₹${(food.price * quantities[food.id]).toFixed(2)}` : "Not included"}</strong>
                     <button type="button" className="foodly-cart__remove" disabled={updatingId !== null} aria-label={`Remove ${food.name} from cart`} onClick={() => updateCart(removeFromCart, food.id)}>
                       <i className="bi bi-trash3" aria-hidden="true" /> Remove
                     </button>
@@ -94,7 +98,7 @@ const Cart = () => {
             <div><dt>Tax (10%)</dt><dd>₹{tax.toFixed(2)}</dd></div>
             <div className="foodly-cart__grand-total"><dt>Total <small>(INR)</small></dt><dd>₹{total.toFixed(2)}</dd></div>
           </dl>
-          <button type="button" className="foodly-cart__primary" disabled={cartItems.length === 0 || updatingId !== null} onClick={() => navigate("/order")}>
+          <button type="button" className="foodly-cart__primary" disabled={availableCartItems.length === 0 || unavailableCartItems.length > 0 || updatingId !== null} onClick={() => navigate("/order")}>
             Go to checkout <i className="bi bi-arrow-right" aria-hidden="true" />
           </button>
           <p className="foodly-cart__secure"><i className="bi bi-lock" aria-hidden="true" /> Secure payment at checkout</p>

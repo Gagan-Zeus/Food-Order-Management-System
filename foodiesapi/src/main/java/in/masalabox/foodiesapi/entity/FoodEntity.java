@@ -22,4 +22,10 @@ public class FoodEntity {
     private double price;
     private String category;
     private String imageUrl;
+    @Builder.Default
+    private boolean available = true;
+
+    public boolean isAvailable() {
+        return available;
+    }
 }

@@ -24,7 +24,8 @@ Built with a modern full-stack architecture focusing on security, data integrity
 - **Secure Checkout:** Integrates **Razorpay Checkout** with server-side order creation and signature verification.
 - **Order Tracking:** View complete history of past orders with current **status updates**.
 - **Order Details Modal:** Detailed modal breakdown showing itemized prices, subtotal, tax, shipping, and grand total.
-- **Reorder Functionality:** Quickly add items from a previous order back to the current cart.
+- **Reorder Functionality:** Quickly add available items from a previous order back to the current cart.
+- **Availability Awareness:** Unavailable dishes are labelled and cannot be added to the cart or ordered.
 - **Image Optimization:** Product and menu images are served securely from **AWS S3** for fast delivery.
 
 ### ADMIN FEATURES
@@ -33,7 +34,8 @@ Built with a modern full-stack architecture focusing on security, data integrity
 - **Dashboard Overview:** View a list of all user orders (`/api/orders/all`).
 - **Status Management:** Update order status (e.g., _Food Preparing_, _Out for Delivery_)
 - **Automatic Delivery Completion:** When live tracking reaches destination: Order status automatically updates to Delivered, Live tracking map closes on the user side.
-- **Food Management (CRUD):** List All Food Items (View all available food products in a dedicated admin table), Add New Food (Create new food items with: Name, Description, Price, Category, Image upload (AWS S3)), Delete Food (Remove food items from the menu).
+- **Food Management (CRUD):** Add, view, edit, price, and delete food items, with optional image replacement through AWS S3.
+- **Availability Management:** Mark dishes available or unavailable without deleting them; unavailable dishes are blocked from cart additions and checkout.
 - **Customer Data Retrieval:** View customer contact details (Address, Phone, Email) via a specialized modal without exposing them in the main table view.
 - **Cloud Asset Management:** Upload and manage product images directly via **AWS S3** integration.
 - **Indian Hotel Menu:** An 85-item menu manifest covers popular biryani, South Indian, North Indian, thali, street food, Indo-Chinese, dessert, and beverage favourites.
@@ -55,7 +57,7 @@ Built with a modern full-stack architecture focusing on security, data integrity
 
 | Technology          | Description                            |
 | ------------------- | -------------------------------------- |
-| **Language**        | Java 27                                |
+| **Language**        | Java 21                                |
 | **Framework**       | Spring Boot 3.5.15                     |
 | **Database**        | MongoDB                                |
 | **Cloud Storage**   | AWS S3 (Amazon Simple Storage Service) |
@@ -92,7 +94,7 @@ Food-Order-Management-System/
 
 ## SETUP AND INSTALLATION
 
-This assignment setup uses MongoDB Atlas rather than a local MongoDB server. The backend is configured for the Java 27 runtime available on the development Mac, and the Docker image uses the matching Eclipse Temurin 27 images.
+This assignment setup uses MongoDB Atlas rather than a local MongoDB server. The backend targets Java 21 and can be compiled with a newer JDK such as Java 27. The Docker image uses the matching Eclipse Temurin 21 images.
 
 ### 1. DATABASE AND ENVIRONMENT
 
@@ -118,12 +120,29 @@ cp foodiesapi/.env.example foodiesapi/.env
 
 ```
 cd foodiesapi
-export JAVA_HOME="$(/usr/libexec/java_home -v 27)"
+# Uses the installed JDK; Java 27 can compile the Java 21 target.
+export JAVA_HOME="$(/usr/libexec/java_home)"
 ./mvnw clean package -DskipTests
 ./mvnw spring-boot:run
 ```
 
 The API will run at: http://localhost:8080
+
+Customer registration/login uses the real accounts in MongoDB through `/api/register` and `/api/login`. Admin registration/login uses `/api/admin/auth/register` and `/api/admin/auth/login`. Create the accounts through those forms in the running applications; no demo accounts are used by the application.
+
+See [Real customer and admin accounts](./docs/REAL_ACCOUNTS.md) for the account workflow.
+
+To verify a real customer account without changing it, supply its credentials only in the shell and run:
+
+```bash
+export TEST_REAL_EMAIL='your-existing-customer@example.com'
+export TEST_REAL_PASSWORD='your-existing-password'
+cd foodiesapi
+./mvnw -Dtest=MasalaBoxApplicationTests test
+unset TEST_REAL_EMAIL TEST_REAL_PASSWORD
+```
+
+These account integration tests are skipped when the credentials are not supplied. They do not create, update, or delete any account.
 
 ### 3. FRONTEND SETUP (`foodies` and `adminpanel`)
 
@@ -185,13 +204,13 @@ The source menu is `catalog/indian-hotel-menu.json`. Image URLs are public Unspl
 
 ### 4. OPTIONAL DOCKER BACKEND
 
-The backend image is configured for Java 27:
+The backend image is configured for Java 21:
 
 ```bash
-docker build -t masalabox-api:java27 ./foodiesapi
+docker build -t masalabox-api:java21 ./foodiesapi
 docker run --rm -p 8080:8080 \
   --env-file ./foodiesapi/.env \
-  masalabox-api:java27
+  masalabox-api:java21
 ```
 
 Do not run the local Maven backend and the Docker backend on port `8080` at the same time.

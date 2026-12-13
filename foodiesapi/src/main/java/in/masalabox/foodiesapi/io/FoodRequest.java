@@ -14,4 +14,5 @@ public class FoodRequest {
     private String description;
     private double price;
     private String category;
+    private Boolean available;
 }

@@ -4,5 +4,13 @@
 .food-cell small { color: #9999a0; display: block; font-size: 10px; max-width: 270px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .delete-button { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: #fff2f1; border: 0; color: var(--admin-red); font-size: 14px; }
 .delete-button:hover { background: var(--admin-red); color: #fff; }
+.food-table { min-width: 820px; }
+.food-actions { display: inline-flex; align-items: center; gap: 8px; }
+.edit-button { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: #f3f3f5; color: #5f5f68; font-size: 14px; }
+.edit-button:hover { background: var(--admin-ink); color: #fff; }
+.availability-toggle { display: inline-flex; align-items: center; gap: 6px; min-width: 104px; padding: 7px 9px; border: 0; border-radius: 8px; background: #f2f2f4; color: #85858e; font-size: 10px; font-weight: 600; cursor: pointer; }
+.availability-toggle.is-available { background: #eaf5ee; color: #4d8861; }
+.availability-toggle:disabled { cursor: wait; opacity: .6; }
+.food-row-unavailable .food-cell { opacity: .65; }
 .spin { display: inline-block; animation: spin 1.2s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

@@ -1,1 +1,19 @@
 .page-heading-art { display: grid; place-items: center; width: 58px; height: 58px; background: #fff0ef; color: var(--admin-red); border-radius: 18px; font-size: 23px; transform: rotate(5deg); }
+.form-action-buttons { display: flex; align-items: center; gap: 10px; }
+.form-action-buttons .admin-button:disabled { cursor: wait; opacity: .65; }
+.availability-field { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 17px 18px; background: #fafafb; border: 1px solid var(--admin-border); border-radius: 12px; }
+.availability-field > div > label { display: block; margin-bottom: 5px; color: #45454b; font-size: 11px; font-weight: 700; cursor: pointer; }
+.availability-field p { margin: 0; color: var(--admin-muted); font-size: 10px; line-height: 1.6; }
+.availability-switch { display: inline-flex; align-items: center; flex-shrink: 0; gap: 9px; cursor: pointer; }
+.availability-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.availability-switch > span { position: relative; width: 36px; height: 21px; background: #c9c9cf; border-radius: 999px; transition: background .18s; }
+.availability-switch > span::after { position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; content: ""; background: #fff; border-radius: 50%; box-shadow: 0 1px 3px #0002; transition: transform .18s; }
+.availability-switch input:checked + span { background: #4d8861; }
+.availability-switch input:checked + span::after { transform: translateX(15px); }
+.availability-switch input:focus-visible + span { outline: 3px solid #f0443d55; outline-offset: 3px; }
+.availability-switch strong { min-width: 66px; color: #5d5d65; font-size: 10px; font-weight: 600; }
+@media (max-width: 575px) {
+  .form-actions { align-items: stretch; flex-direction: column; }
+  .form-action-buttons { justify-content: flex-end; flex-wrap: wrap; }
+  .availability-field { align-items: flex-start; flex-direction: column; }
+}

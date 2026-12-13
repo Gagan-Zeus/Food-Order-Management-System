@@ -3,6 +3,7 @@ import "./PlaceOrder.css";
 import { assets } from "../../assets/assets";
 import { StoreContext } from "../../context/StoreContext";
 import { calculateCartTotals, getCartItemCount } from "../../util/cartUtils";
+import { isFoodAvailable } from "../../util/foodAvailability";
 import api from "../../api/axiosConfig";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -18,6 +19,7 @@ const PlaceOrder = () => {
   });
 
   const cartItems = foodList.filter((food) => quantities[food.id] > 0);
+  const unavailableCartItems = cartItems.filter((food) => !isFoodAvailable(food));
   const itemCount = getCartItemCount(cartItems, quantities);
   const { subtotal, shipping, tax, total } = calculateCartTotals(cartItems, quantities);
   const availableCities = data.state ? STATE_CITY_DATA[data.state] || [] : [];
@@ -31,6 +33,10 @@ const PlaceOrder = () => {
     event.preventDefault();
     if (cartItems.length === 0) {
       toast.error("Your cart is empty.");
+      return;
+    }
+    if (unavailableCartItems.length > 0) {
+      toast.error("Remove unavailable items from your cart before checking out.");
       return;
     }
     if (!window.Razorpay) {
@@ -123,7 +129,12 @@ const PlaceOrder = () => {
     } catch (error) {
       console.error("Order error:", error.response?.data || error.message);
       setIsSubmitting(false);
-      toast.error("Unable to place order. Please try again");
+      const serverMessage = typeof error.response?.data === "string"
+        ? error.response.data
+        : error.response?.data?.message || error.response?.data?.error;
+      toast.error(error.response?.status === 409 && serverMessage
+        ? `${serverMessage}. Please update your cart.`
+        : "Unable to place order. Please try again");
     }
   };
 
@@ -161,7 +172,7 @@ const PlaceOrder = () => {
               <label>ZIP code<input type="text" name="zip" inputMode="numeric" placeholder="700001" required value={data.zip} onChange={onChangeHandler} /></label>
             </div>
             <div className="foodly-checkout__payment-note"><i className="bi bi-shield-check" aria-hidden="true" /><span><strong>Safe and sound.</strong> You’ll complete payment securely with Razorpay.</span></div>
-            <button className="foodly-checkout__submit" type="submit" disabled={cartItems.length === 0 || isSubmitting}>{isSubmitting ? <><span className="foodly-checkout__spinner" aria-hidden="true" /> Opening secure checkout...</> : <>Continue to payment <i className="bi bi-arrow-right" aria-hidden="true" /></>}</button>
+            <button className="foodly-checkout__submit" type="submit" disabled={cartItems.length === 0 || unavailableCartItems.length > 0 || isSubmitting}>{isSubmitting ? <><span className="foodly-checkout__spinner" aria-hidden="true" /> Opening secure checkout...</> : <>Continue to payment <i className="bi bi-arrow-right" aria-hidden="true" /></>}</button>
           </form>
         </section>
 

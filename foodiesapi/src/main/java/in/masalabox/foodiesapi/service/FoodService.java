@@ -12,6 +12,10 @@ public interface FoodService {
 
     FoodResponse addFood(FoodRequest request, MultipartFile file);
 
+    FoodResponse updateFood(String id, FoodRequest request, MultipartFile file);
+
+    FoodResponse updateAvailability(String id, boolean available);
+
     List<FoodResponse> readFoods();
 
     FoodResponse readFood(String id);

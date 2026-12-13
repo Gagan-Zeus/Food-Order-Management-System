@@ -92,6 +92,14 @@ const App = () => {
                 }
               />
               <Route
+                path="/edit/:id"
+                element={
+                  <PrivateRoute>
+                    <AddFood />
+                  </PrivateRoute>
+                }
+              />
+              <Route
                 path="/list"
                 element={
                   <PrivateRoute>

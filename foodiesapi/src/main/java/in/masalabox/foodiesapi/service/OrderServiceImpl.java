@@ -63,8 +63,13 @@ public class OrderServiceImpl implements OrderService {
         double totalAmount = 0.0;
         for (OrderItem item : orderedItems) {
             FoodEntity foodItem = foodRepository.findById(item.getFoodId())
-                    .orElseThrow(() -> new RuntimeException("Food item not found: " + item.getFoodId()));
-            
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST, "Food item not found: " + item.getFoodId()));
+            if (!foodItem.isAvailable()) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, foodItem.getName() + " is currently unavailable");
+            }
+
             item.setPrice(foodItem.getPrice());
             if (item.getName() == null || item.getName().isBlank()) {
                 item.setName(foodItem.getName());

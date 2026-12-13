@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 import { assets } from "../../assets/assets";
 import "./MyOrders.css";
 import { calculateCartTotals, resolveFoodItem } from "../../util/cartUtils";
+import { isFoodAvailable } from "../../util/foodAvailability";
 
 const MyOrders = () => {
   const { token, foodList, addItemsToCart, increaseQty } = useContext(StoreContext);
@@ -90,7 +91,7 @@ const MyOrders = () => {
 
     for (const item of orderedItems) {
       const catalogItem = resolveFoodItem(item, foodList);
-      if (catalogItem) {
+      if (catalogItem && isFoodAvailable(catalogItem)) {
         itemsToAdd.push({
           foodId: catalogItem.id,
           quantity: item.quantity,

@@ -77,6 +77,26 @@
   font-size: 0.8rem;
 }
 
+.food-unavailable-badge {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  padding: 7px 9px;
+  color: #fff;
+  background: rgba(31, 31, 40, 0.88);
+  border-radius: 8px;
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+
+.add-food-button.unavailable-food-button,
+.add-food-button.unavailable-food-button:hover {
+  color: #777780;
+  background: #e9e9ed;
+  cursor: not-allowed;
+}
+
 .food-card-body {
   padding: 17px 17px 15px;
 }

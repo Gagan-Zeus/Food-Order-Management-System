@@ -90,7 +90,49 @@ public class FoodServiceImpl implements FoodService {
             .description(request.getDescription())
             .price(request.getPrice())
             .category(request.getCategory())
+            .available(request.getAvailable() == null || request.getAvailable())
             .build();
+    }
+
+    @Override
+    public FoodResponse updateFood(String id, FoodRequest request, MultipartFile file) {
+        FoodEntity existingFood = getFoodEntity(id);
+        String oldImageUrl = existingFood.getImageUrl();
+        String newImageUrl = null;
+
+        if (file != null && !file.isEmpty()) {
+            newImageUrl = uploadFile(file);
+        }
+
+        try {
+            existingFood.setName(request.getName());
+            existingFood.setDescription(request.getDescription());
+            existingFood.setPrice(request.getPrice());
+            existingFood.setCategory(request.getCategory());
+            if (request.getAvailable() != null) {
+                existingFood.setAvailable(request.getAvailable());
+            }
+            if (newImageUrl != null) {
+                existingFood.setImageUrl(newImageUrl);
+            }
+            FoodResponse response = convertToResponse(foodRepository.save(existingFood));
+            if (newImageUrl != null && oldImageUrl != null) {
+                deleteFile(oldImageUrl.substring(oldImageUrl.lastIndexOf("/") + 1));
+            }
+            return response;
+        } catch (RuntimeException exception) {
+            if (newImageUrl != null) {
+                deleteFile(newImageUrl.substring(newImageUrl.lastIndexOf("/") + 1));
+            }
+            throw exception;
+        }
+    }
+
+    @Override
+    public FoodResponse updateAvailability(String id, boolean available) {
+        FoodEntity existingFood = getFoodEntity(id);
+        existingFood.setAvailable(available);
+        return convertToResponse(foodRepository.save(existingFood));
     }
 
     private FoodResponse convertToResponse(FoodEntity entity){
@@ -101,6 +143,7 @@ public class FoodServiceImpl implements FoodService {
             .imageUrl(entity.getImageUrl())
             .price(entity.getPrice())
             .category(entity.getCategory())
+            .available(entity.isAvailable())
             .build();
     }
 
@@ -114,8 +157,12 @@ public class FoodServiceImpl implements FoodService {
 
     @Override
     public FoodResponse readFood(String id) {
-        FoodEntity existingFood = foodRepository.findById(id).orElseThrow(() -> new RuntimeException("Food not found for the id: " + id));
-         return convertToResponse(existingFood);
+        return convertToResponse(getFoodEntity(id));
+    }
+
+    private FoodEntity getFoodEntity(String id) {
+        return foodRepository.findById(id).orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Food not found for the id: " + id));
     }
 
 

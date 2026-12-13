@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { fetchFoodDetails } from "../../service/FoodService";
 import { StoreContext } from "../../context/StoreContext";
+import { isFoodAvailable } from "../../util/foodAvailability";
 import "./FoodDetails.css";
 
 const FoodDetails = () => {
@@ -46,6 +47,7 @@ const FoodDetails = () => {
   }
 
   const quantity = quantities?.[data.id] || 0;
+  const isAvailable = isFoodAvailable(data);
 
   const addToCart = () => {
     increaseQty(data.id);
@@ -74,7 +76,7 @@ const FoodDetails = () => {
             {quantity > 0 && <span className="detail-in-cart">{quantity} in your cart</span>}
           </div>
           <div className="detail-actions">
-            <button type="button" className="primary-button" onClick={addToCart}><i className="bi bi-bag-plus" /> Add to order</button>
+            <button type="button" className="primary-button" disabled={!isAvailable} onClick={addToCart}><i className={`bi ${isAvailable ? "bi-bag-plus" : "bi-dash-circle"}`} /> {isAvailable ? "Add to order" : "Currently unavailable"}</button>
             <Link to="/cart" className="secondary-button">View cart <i className="bi bi-arrow-up-right" /></Link>
           </div>
         </div>
