@@ -2,7 +2,6 @@ package in.masalabox.foodiesapi.controller;
 
 import org.springframework.http.HttpStatus; 
 import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,7 +32,6 @@ import lombok.AllArgsConstructor;
 @RestController
 @RequestMapping("/api/foods")
 @AllArgsConstructor
-@CrossOrigin("*")
 public class FoodController {
 
     private final FoodService foodService;

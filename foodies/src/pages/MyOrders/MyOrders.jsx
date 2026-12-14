@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import { StoreContext } from "../../context/StoreContext";
-import axios from "axios";
+import api from "../../api/axiosConfig";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { assets } from "../../assets/assets";
@@ -26,7 +26,7 @@ const MyOrders = () => {
       setIsLoading(true);
       setLoadError("");
       try {
-        const response = await axios.get("http://localhost:8080/api/orders", { headers: { Authorization: `Bearer ${token}` } });
+        const response = await api.get("/orders");
         const validOrders = (response.data || []).filter((order) => {
           const paymentStatus = (order.paymentStatus || "").toLowerCase();
           const orderStatus = (order.orderStatus || "").toLowerCase();

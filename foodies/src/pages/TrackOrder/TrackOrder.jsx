@@ -7,6 +7,7 @@ import "./TrackOrder.css";
 import SockJS from "sockjs-client";
 import Stomp from "stompjs";
 import { assets } from "../../assets/assets";
+import { API_BASE_URL } from "../../api/axiosConfig";
 
 const bikeIcon = new L.Icon({ iconUrl: assets.bike, iconSize: [40, 40], iconAnchor: [20, 20], popupAnchor: [0, -20] });
 
@@ -26,7 +27,10 @@ const TrackOrder = () => {
   const fullRoute = [[22.5726, 88.3639], [22.621, 88.393], [22.9868, 87.855], [23.2324, 87.8631], [23.4846, 87.3188]];
 
   useEffect(() => {
-    const socket = new SockJS("http://localhost:8080/ws");
+    const wsUrl =
+      import.meta.env.VITE_WS_URL?.replace(/\/+$/, "") ||
+      `${API_BASE_URL.replace(/\/api$/, "")}/ws`;
+    const socket = new SockJS(wsUrl);
     const stompClient = Stomp.over(socket);
     stompClient.debug = () => {};
     stompClient.connect({}, () => {

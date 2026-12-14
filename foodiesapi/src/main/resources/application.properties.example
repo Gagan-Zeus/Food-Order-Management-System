@@ -1,5 +1,5 @@
 spring.application.name=masalabox-api
-server.port=8080
+server.port=${PORT:8080}
 
 # Food image upload limits
 spring.servlet.multipart.max-file-size=5MB
@@ -21,3 +21,6 @@ jwt.secret.key=${JWT_SECRET_KEY}
 # Razorpay test-mode credentials
 razorpay.key.id=${RAZORPAY_KEY_ID}
 razorpay.key.secret=${RAZORPAY_KEY_SECRET}
+
+# Comma-separated allowed CORS origins/patterns for REST and SockJS WebSockets
+app.cors.allowed-origins=${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173,http://localhost:5174}

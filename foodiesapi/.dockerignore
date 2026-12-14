@@ -1,6 +1,5 @@
 .env
 .env.*
-src/main/resources/application.properties
 target
 .git
 .gitignore

@@ -1,7 +1,5 @@
 import api from "../api/axiosConfig";
 
-const API_URL = "http://localhost:8080/api";
-
 export const registerUser = async (data) => {
   return await api.post("/register", {
     ...data,
