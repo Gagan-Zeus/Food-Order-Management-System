@@ -4,7 +4,6 @@ package in.masalabox.foodiesapi.service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-cd foodies && npm run dev -- --port 5173
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
