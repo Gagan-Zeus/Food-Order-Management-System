@@ -51,7 +51,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 
                 // 1. PUBLIC ROUTES
-                .requestMatchers("/error", "/api/register", "/api/login", "/api/admin/auth/login").permitAll()
+                .requestMatchers("/error", "/api/health", "/api/register", "/api/login", "/api/admin/auth/login").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/foods/**", "/api/restaurants/**").permitAll()
                 .requestMatchers("/ws/**").permitAll()

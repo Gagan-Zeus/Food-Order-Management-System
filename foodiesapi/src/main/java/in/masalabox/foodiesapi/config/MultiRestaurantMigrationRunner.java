@@ -1,6 +1,7 @@
 package in.masalabox.foodiesapi.config;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -188,12 +189,13 @@ public class MultiRestaurantMigrationRunner implements ApplicationRunner {
             // Preserve imageUrl and all existing fields; only attach restaurant ownership
             food.setRestaurantId(target.getId());
             food.setRestaurantName(target.getName());
-            foodRepository.save(food);
         }
+        foodRepository.saveAll(unassigned);
     }
 
     private void migrateLegacyAdmins(RestaurantEntity defaultRestaurant) {
         List<AdminUser> admins = adminUserRepository.findAll();
+        List<AdminUser> dirtyAdmins = new ArrayList<>();
         for (AdminUser admin : admins) {
             boolean dirty = false;
             if (admin.getRole() == null || admin.getRole().isBlank() || "ADMIN".equalsIgnoreCase(admin.getRole())) {
@@ -206,8 +208,11 @@ public class MultiRestaurantMigrationRunner implements ApplicationRunner {
                 dirty = true;
             }
             if (dirty) {
-                adminUserRepository.save(admin);
+                dirtyAdmins.add(admin);
             }
+        }
+        if (!dirtyAdmins.isEmpty()) {
+            adminUserRepository.saveAll(dirtyAdmins);
         }
     }
 
@@ -221,13 +226,15 @@ public class MultiRestaurantMigrationRunner implements ApplicationRunner {
 
         Map<String, RestaurantEntity> restaurantsById = restaurantRepository.findAll().stream()
                 .collect(java.util.stream.Collectors.toMap(RestaurantEntity::getId, r -> r, (a, b) -> a));
+        Map<String, FoodEntity> foodsById = foodRepository.findAll().stream()
+                .collect(java.util.stream.Collectors.toMap(FoodEntity::getId, f -> f, (a, b) -> a));
 
         for (OrderEntity order : unassignedOrders) {
             RestaurantEntity target = defaultRestaurant;
             if (order.getOrderedItems() != null && !order.getOrderedItems().isEmpty()) {
                 String firstFoodId = order.getOrderedItems().get(0).getFoodId();
                 if (firstFoodId != null) {
-                    FoodEntity food = foodRepository.findById(firstFoodId).orElse(null);
+                    FoodEntity food = foodsById.get(firstFoodId);
                     if (food != null && food.getRestaurantId() != null) {
                         target = restaurantsById.getOrDefault(food.getRestaurantId(), defaultRestaurant);
                     }
@@ -238,7 +245,7 @@ public class MultiRestaurantMigrationRunner implements ApplicationRunner {
             if (order.getCheckoutGroupId() == null || order.getCheckoutGroupId().isBlank()) {
                 order.setCheckoutGroupId(order.getId());
             }
-            orderRepository.save(order);
         }
+        orderRepository.saveAll(unassignedOrders);
     }
 }

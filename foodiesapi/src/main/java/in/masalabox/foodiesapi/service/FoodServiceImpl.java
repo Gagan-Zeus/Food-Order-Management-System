@@ -13,7 +13,9 @@ import in.masalabox.foodiesapi.repository.RestaurantRepository;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -165,12 +167,20 @@ public class FoodServiceImpl implements FoodService {
         return convertToResponse(foodRepository.save(existingFood));
     }
 
-    private FoodResponse convertToResponse(FoodEntity entity){
+    private FoodResponse convertToResponse(FoodEntity entity) {
+        return convertToResponse(entity, null);
+    }
+
+    private FoodResponse convertToResponse(FoodEntity entity, Map<String, String> restaurantNamesById) {
         String restaurantName = entity.getRestaurantName();
-        if (entity.getRestaurantId() != null && restaurantRepository != null) {
-            restaurantName = restaurantRepository.findById(entity.getRestaurantId())
-                    .map(RestaurantEntity::getName)
-                    .orElse(restaurantName);
+        if (entity.getRestaurantId() != null) {
+            if (restaurantNamesById != null) {
+                restaurantName = restaurantNamesById.getOrDefault(entity.getRestaurantId(), restaurantName);
+            } else if (restaurantRepository != null) {
+                restaurantName = restaurantRepository.findById(entity.getRestaurantId())
+                        .map(RestaurantEntity::getName)
+                        .orElse(restaurantName);
+            }
         }
         return FoodResponse.builder()
             .id(entity.getId())
@@ -189,25 +199,36 @@ public class FoodServiceImpl implements FoodService {
     @Override
     public List<FoodResponse> readFoods() {
         if (restaurantRepository != null) {
-            Set<String> activeIds = restaurantRepository.findByStatus("ACTIVE").stream()
-                    .map(RestaurantEntity::getId)
-                    .collect(Collectors.toSet());
+            List<RestaurantEntity> activeRestaurants = restaurantRepository.findByStatus("ACTIVE");
+            Map<String, String> activeNamesById = activeRestaurants.stream()
+                    .collect(Collectors.toMap(
+                            RestaurantEntity::getId,
+                            RestaurantEntity::getName,
+                            (first, second) -> first));
+            Set<String> activeIds = activeNamesById.keySet();
             if (!activeIds.isEmpty()) {
                 return foodRepository.findAll().stream()
                         .filter(food -> food.getRestaurantId() == null || activeIds.contains(food.getRestaurantId()))
-                        .map(this::convertToResponse)
+                        .map(food -> convertToResponse(food, activeNamesById))
                         .collect(Collectors.toList());
             }
         }
         return foodRepository.findAll().stream()
-                .map(this::convertToResponse)
+                .map(food -> convertToResponse(food, Collections.emptyMap()))
                 .collect(Collectors.toList());
     }
 
     @Override
     public List<FoodResponse> readFoodsByRestaurant(String restaurantId) {
+        Map<String, String> namesById = Collections.emptyMap();
+        if (restaurantRepository != null && restaurantId != null) {
+            namesById = restaurantRepository.findById(restaurantId)
+                    .map(restaurant -> Map.of(restaurant.getId(), restaurant.getName()))
+                    .orElse(Collections.emptyMap());
+        }
+        final Map<String, String> resolvedNames = namesById;
         return foodRepository.findByRestaurantId(restaurantId).stream()
-                .map(this::convertToResponse)
+                .map(food -> convertToResponse(food, resolvedNames))
                 .collect(Collectors.toList());
     }
 
@@ -218,16 +239,21 @@ public class FoodServiceImpl implements FoodService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Admin authentication required");
         }
         if ("SUPER_ADMIN".equalsIgnoreCase(admin.getRole())) {
+            Map<String, String> allNamesById = restaurantRepository != null
+                    ? restaurantRepository.findAll().stream()
+                            .collect(Collectors.toMap(
+                                    RestaurantEntity::getId,
+                                    RestaurantEntity::getName,
+                                    (first, second) -> first))
+                    : Collections.emptyMap();
             return foodRepository.findAll().stream()
-                    .map(this::convertToResponse)
+                    .map(food -> convertToResponse(food, allNamesById))
                     .collect(Collectors.toList());
         }
         if (admin.getRestaurantId() == null || admin.getRestaurantId().isBlank()) {
             return List.of();
         }
-        return foodRepository.findByRestaurantId(admin.getRestaurantId()).stream()
-                .map(this::convertToResponse)
-                .collect(Collectors.toList());
+        return readFoodsByRestaurant(admin.getRestaurantId());
     }
 
 

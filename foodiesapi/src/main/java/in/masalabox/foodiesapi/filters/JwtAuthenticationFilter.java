@@ -42,6 +42,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         MATCHER.matcher(HttpMethod.POST, "/api/login"),
         MATCHER.matcher(HttpMethod.POST, "/api/admin/auth/login"),
 
+        MATCHER.matcher(HttpMethod.GET, "/api/health"),
         MATCHER.matcher("/ws/**"),
         MATCHER.matcher("/error")
     );
