@@ -2,12 +2,12 @@ import { useContext, useState } from "react";
 import { StoreContext } from "../../context/StoreContext";
 import "./Cart.css";
 import { Link, useNavigate } from "react-router-dom";
-import { calculateCartTotals, getCartItemCount } from "../../util/cartUtils";
+import { calculateCartTotals, getCartItemCount, groupCartByRestaurant } from "../../util/cartUtils";
 import { isFoodAvailable } from "../../util/foodAvailability";
 
 const Cart = () => {
   const navigate = useNavigate();
-  const { foodList, increaseQty, decreaseQty, quantities, removeFromCart } =
+  const { foodList, restaurantsById, increaseQty, decreaseQty, quantities, removeFromCart } =
     useContext(StoreContext);
   const [cartError, setCartError] = useState("");
   const [updatingId, setUpdatingId] = useState(null);
@@ -15,7 +15,17 @@ const Cart = () => {
   const availableCartItems = cartItems.filter(isFoodAvailable);
   const unavailableCartItems = cartItems.filter((food) => !isFoodAvailable(food));
   const itemCount = getCartItemCount(cartItems, quantities);
-  const { subtotal, shipping, tax, total } = calculateCartTotals(availableCartItems, quantities);
+  const { subtotal, shipping, tax, total } = calculateCartTotals(
+    availableCartItems,
+    quantities,
+    restaurantsById
+  );
+  const { groups: restaurantGroups } = groupCartByRestaurant(
+    availableCartItems,
+    quantities,
+    restaurantsById
+  );
+  const closedRestaurants = restaurantGroups.filter((g) => !g.isOpen);
 
   const updateCart = async (action, id) => {
     setCartError("");
@@ -44,6 +54,7 @@ const Cart = () => {
 
       {cartError && <p className="foodly-cart__error" role="alert">{cartError}</p>}
       {unavailableCartItems.length > 0 && <p className="foodly-cart__error" role="alert">{unavailableCartItems.map((food) => food.name).join(", ")} {unavailableCartItems.length === 1 ? "is" : "are"} currently unavailable. Remove {unavailableCartItems.length === 1 ? "it" : "them"} to continue to checkout.</p>}
+      {closedRestaurants.length > 0 && <p className="foodly-cart__error" role="alert">{closedRestaurants.map((g) => g.restaurantName).join(", ")} {closedRestaurants.length === 1 ? "is" : "are"} currently closed. Remove those items to check out.</p>}
 
       <div className="foodly-cart__layout">
         <section className="foodly-cart__items" aria-labelledby="cart-items-heading">
@@ -66,7 +77,12 @@ const Cart = () => {
                     <img src={food.imageUrl} alt="" className="foodly-cart__image" />
                   </Link>
                   <div className="foodly-cart__item-info">
-                    <span className="foodly-cart__category">{food.category}</span>
+                    <span className="foodly-cart__category">
+                      {food.category}
+                      {(restaurantsById?.[food.restaurantId]?.name || food.restaurantName)
+                        ? ` · ${restaurantsById?.[food.restaurantId]?.name || food.restaurantName}`
+                        : ""}
+                    </span>
                     <h3><Link to={`/food/${food.id}`}>{food.name}</Link></h3>
                     <p>{isFoodAvailable(food) ? `₹${Number(food.price).toFixed(2)} each` : "Currently unavailable — remove this item"}</p>
                   </div>
@@ -91,14 +107,18 @@ const Cart = () => {
         <aside className="foodly-cart__summary" aria-labelledby="cart-summary-heading">
           <div className="foodly-cart__summary-icon"><i className="bi bi-receipt" aria-hidden="true" /></div>
           <h2 id="cart-summary-heading">The little details</h2>
-          <p className="foodly-cart__summary-subtitle">Your order, all added up.</p>
+          <p className="foodly-cart__summary-subtitle">
+            {restaurantGroups.length > 1
+              ? `Split checkout across ${restaurantGroups.length} kitchens.`
+              : "Your order, all added up."}
+          </p>
           <dl className="foodly-cart__totals">
             <div><dt>Subtotal</dt><dd>₹{subtotal.toFixed(2)}</dd></div>
-            <div><dt>Delivery fee</dt><dd>₹{shipping.toFixed(2)}</dd></div>
+            <div><dt>Delivery fee{restaurantGroups.length > 1 ? ` (${restaurantGroups.length} kitchens)` : ""}</dt><dd>₹{shipping.toFixed(2)}</dd></div>
             <div><dt>Tax (10%)</dt><dd>₹{tax.toFixed(2)}</dd></div>
             <div className="foodly-cart__grand-total"><dt>Total <small>(INR)</small></dt><dd>₹{total.toFixed(2)}</dd></div>
           </dl>
-          <button type="button" className="foodly-cart__primary" disabled={availableCartItems.length === 0 || unavailableCartItems.length > 0 || updatingId !== null} onClick={() => navigate("/order")}>
+          <button type="button" className="foodly-cart__primary" disabled={availableCartItems.length === 0 || unavailableCartItems.length > 0 || closedRestaurants.length > 0 || updatingId !== null} onClick={() => navigate("/order")}>
             Go to checkout <i className="bi bi-arrow-right" aria-hidden="true" />
           </button>
           <p className="foodly-cart__secure"><i className="bi bi-lock" aria-hidden="true" /> Secure payment at checkout</p>

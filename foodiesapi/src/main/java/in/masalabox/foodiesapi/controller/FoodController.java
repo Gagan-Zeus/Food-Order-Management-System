@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestPart;
 
@@ -68,7 +69,10 @@ public class FoodController {
     }
 
     @GetMapping
-    public List<FoodResponse> readFoods(){
+    public List<FoodResponse> readFoods(@RequestParam(required = false) String restaurantId){
+        if (restaurantId != null && !restaurantId.isBlank()) {
+            return foodService.readFoodsByRestaurant(restaurantId);
+        }
         return foodService.readFoods();
     }
 

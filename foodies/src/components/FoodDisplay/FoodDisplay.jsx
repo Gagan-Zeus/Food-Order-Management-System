@@ -3,16 +3,18 @@ import { StoreContext } from "../../context/StoreContext";
 import FoodItem from "../FoodItem/FoodItem";
 import "./FoodDisplay.css";
 
-const FoodDisplay = ({ category = "All", searchText = "", limit }) => {
+const FoodDisplay = ({ category = "All", searchText = "", restaurantId = "All", limit }) => {
   const { foodList } = useContext(StoreContext);
 
   const filteredFoods = (foodList || []).filter((food) => {
     const foodCategory = food.category || "";
     const foodName = food.name || "";
-    return (
-      (category === "All" || foodCategory.toLowerCase() === category.toLowerCase()) &&
-      foodName.toLowerCase().includes(searchText.toLowerCase())
-    );
+    const matchesCategory = category === "All" || foodCategory.toLowerCase() === category.toLowerCase();
+    const matchesRestaurant = restaurantId === "All" || String(food.restaurantId) === String(restaurantId);
+    const matchesSearch =
+      foodName.toLowerCase().includes(searchText.toLowerCase()) ||
+      (food.restaurantName || "").toLowerCase().includes(searchText.toLowerCase());
+    return matchesCategory && matchesRestaurant && matchesSearch;
   });
   const displayedFoods = limit ? filteredFoods.slice(0, limit) : filteredFoods;
 

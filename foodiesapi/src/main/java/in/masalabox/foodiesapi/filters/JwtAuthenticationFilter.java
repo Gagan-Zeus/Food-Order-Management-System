@@ -1,5 +1,6 @@
 package in.masalabox.foodiesapi.filters;
 
+import in.masalabox.foodiesapi.service.AdminAuthService;
 import in.masalabox.foodiesapi.util.JwtUtil;
 import java.util.Arrays;
 import java.util.List;
@@ -32,13 +33,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     // Define public paths that should be ignored by the filter
     private final List<RequestMatcher> publicMatchers = Arrays.asList(
-        // Allow GET access to /api/foods without a token (for menu viewing)
-        MATCHER.matcher(HttpMethod.GET, "/api/foods/**"), 
-        
-        // Allow POST access for registration/login
+        // Allow GET access to /api/foods and /api/restaurants without a token
+        MATCHER.matcher(HttpMethod.GET, "/api/foods/**"),
+        MATCHER.matcher(HttpMethod.GET, "/api/restaurants/**"),
+
+        // Allow POST access for user registration/login and admin login (no public admin signup)
         MATCHER.matcher(HttpMethod.POST, "/api/register"),
         MATCHER.matcher(HttpMethod.POST, "/api/login"),
-        MATCHER.matcher(HttpMethod.POST, "/api/admin/auth/register"),
         MATCHER.matcher(HttpMethod.POST, "/api/admin/auth/login"),
 
         MATCHER.matcher("/ws/**"),
@@ -51,6 +52,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Autowired
     @Qualifier("delegatingUserDetailsService")
     private UserDetailsService userDetailsService;
+
+    @Autowired
+    private AdminAuthService adminAuthService;
 
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) throws ServletException {
@@ -73,9 +77,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 String email = jwtUtil.extractUsername(token);
 
                 if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                    UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+                    String role = jwtUtil.extractRole(token);
+                    UserDetails userDetails = ("SUPER_ADMIN".equals(role)
+                            || "RESTAURANT_ADMIN".equals(role)
+                            || "ADMIN".equals(role))
+                            ? adminAuthService.loadAdminByEmail(email)
+                            : userDetailsService.loadUserByUsername(email);
 
-                    if (jwtUtil.validateToken(token, userDetails)) {
+                    if (userDetails.isEnabled() && jwtUtil.validateToken(token, userDetails)) {
                         UsernamePasswordAuthenticationToken authenticationToken =
                                 new UsernamePasswordAuthenticationToken(
                                         userDetails,
@@ -84,16 +93,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                 );
                         authenticationToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                         SecurityContextHolder.getContext().setAuthentication(authenticationToken);
-                        
-                        // CHANGE: Helpful log for development
-                        System.out.println("JWT Filter: Authenticated user " + email);
-                    } else {
-                        // CHANGE: Log if validation fails
-                        System.out.println("JWT Filter: Token validation FAILED for " + email);
                     }
                 }
             } catch (Exception e) {
-                // CHANGE: Log the specific error (expired token, malformed, etc.)
                 System.err.println("JWT Filter Error: " + e.getMessage());
             }
         }

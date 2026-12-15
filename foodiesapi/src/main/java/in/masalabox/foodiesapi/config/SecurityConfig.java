@@ -51,21 +51,26 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 
                 // 1. PUBLIC ROUTES
-                .requestMatchers("/error", "/api/register", "/api/login", "/api/admin/auth/**").permitAll()
+                .requestMatchers("/error", "/api/register", "/api/login", "/api/admin/auth/login").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/foods/**").permitAll() // Allow everyone to VIEW foods
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/foods/**", "/api/restaurants/**").permitAll()
                 .requestMatchers("/ws/**").permitAll()
 
-                // 2. ADMIN ONLY ROUTES
-                .requestMatchers("/api/foods/**").hasAuthority("ADMIN") 
-                .requestMatchers("/api/orders/all", "/api/orders/status/**").hasAuthority("ADMIN")
+                // 2. SUPER ADMIN ONLY ROUTES
+                .requestMatchers("/api/super-admin/**").hasAuthority("SUPER_ADMIN")
+                .requestMatchers("/api/admin/auth/register").hasAuthority("SUPER_ADMIN")
 
-                // 3. USER/AUTHENTICATED ROUTES
-                .requestMatchers("/api/cart/**").authenticated() // Explicitly put cart here
+                // 3. RESTAURANT PARTNER & SUPER ADMIN ROUTES
+                .requestMatchers("/api/restaurant/me/**").hasAnyAuthority("RESTAURANT_ADMIN", "SUPER_ADMIN", "ADMIN")
+                .requestMatchers("/api/foods/**").hasAnyAuthority("RESTAURANT_ADMIN", "SUPER_ADMIN", "ADMIN")
+                .requestMatchers("/api/orders/all", "/api/orders/status/**").hasAnyAuthority("RESTAURANT_ADMIN", "SUPER_ADMIN", "ADMIN")
+
+                // 4. USER/AUTHENTICATED ROUTES
+                .requestMatchers("/api/cart/**").authenticated()
                 .requestMatchers("/api/orders/**").authenticated()
                 .requestMatchers("/api/orders/confirm").authenticated()
                 
-                // 4. FALLBACK
+                // 5. FALLBACK
                 .anyRequest().authenticated()
             )
             .exceptionHandling(ex -> ex

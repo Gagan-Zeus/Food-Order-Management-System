@@ -8,7 +8,26 @@ const Menubar = ({ toggleSidebar, sidebarVisible }) => {
   const logoutTimer = useRef(null);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const adminEmail = localStorage.getItem("adminEmail");
-  const pageTitle = pathname === "/add" ? "Add Food" : pathname === "/orders" ? "Orders" : "List Food";
+  const role = localStorage.getItem("adminRole") || "RESTAURANT_ADMIN";
+  const restaurantName = localStorage.getItem("adminRestaurantName");
+  const isSuperAdmin = role === "SUPER_ADMIN";
+
+  const pageTitle =
+    pathname === "/super-admin/dashboard"
+      ? "Platform Overview"
+      : pathname === "/super-admin/restaurants"
+      ? "Manage Restaurants"
+      : pathname === "/super-admin/orders"
+      ? "All Orders"
+      : pathname === "/restaurant"
+      ? "My Restaurant"
+      : pathname === "/add"
+      ? "Add Food"
+      : pathname.startsWith("/edit/")
+      ? "Edit Food"
+      : pathname === "/orders"
+      ? "Orders"
+      : "List Food";
 
   useEffect(() => () => window.clearTimeout(logoutTimer.current), []);
 
@@ -41,7 +60,7 @@ const Menubar = ({ toggleSidebar, sidebarVisible }) => {
         </div>
         <div className="topbar-account">
           <span className="admin-avatar" aria-hidden="true">{adminEmail?.[0]?.toUpperCase() || "A"}</span>
-          <div className="account-details"><strong>Restaurant admin</strong><span>{adminEmail || "Masalabox workspace"}</span></div>
+          <div className="account-details"><strong>{isSuperAdmin ? "Super Admin" : restaurantName || "Restaurant admin"}</strong><span>{adminEmail || "Masalabox workspace"}</span></div>
           <button className="admin-button button-outline logout-button" onClick={handleLogout} disabled={isSigningOut} aria-busy={isSigningOut}>
             <i className={isSigningOut ? "bi bi-arrow-repeat" : "bi bi-box-arrow-right"} aria-hidden="true" />
             <span>{isSigningOut ? "Signing out…" : "Log out"}</span>

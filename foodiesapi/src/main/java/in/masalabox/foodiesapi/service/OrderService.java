@@ -18,7 +18,9 @@ public interface OrderService {
 
     
     List<OrderResponse> getUserOrders();
+    OrderResponse getOrderById(String orderId);
     void removeOrder(String orderId);
     List<OrderResponse> getOrdersOfAllUsers();
+    List<OrderResponse> getOrdersOfAllUsers(String restaurantId);
     void updateOrderStatus(String orderId, String status);
 }

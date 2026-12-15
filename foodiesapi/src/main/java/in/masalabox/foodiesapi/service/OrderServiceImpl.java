@@ -1,17 +1,24 @@
 package in.masalabox.foodiesapi.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-
+import in.masalabox.foodiesapi.entity.AdminUser;
 import in.masalabox.foodiesapi.entity.FoodEntity;
+import in.masalabox.foodiesapi.entity.RestaurantEntity;
+import in.masalabox.foodiesapi.entity.UserEntity;
+import in.masalabox.foodiesapi.repository.AdminUserRepository;
 import in.masalabox.foodiesapi.repository.CartRepository;
-import in.masalabox.foodiesapi.repository.FoodRepository; 
-import in.masalabox.foodiesapi.io.OrderItem; 
+import in.masalabox.foodiesapi.repository.FoodRepository;
+import in.masalabox.foodiesapi.repository.RestaurantRepository;
+import in.masalabox.foodiesapi.repository.UserRepository;
+import in.masalabox.foodiesapi.io.OrderItem;
 import in.masalabox.foodiesapi.entity.OrderEntity;
 import in.masalabox.foodiesapi.io.OrderRequest;
 import in.masalabox.foodiesapi.io.OrderResponse;
@@ -21,8 +28,14 @@ import in.masalabox.foodiesapi.io.PaymentStatusRequest;
 import in.masalabox.foodiesapi.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.io.IOException;
 import java.net.URI;
@@ -42,13 +55,24 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
 
-    
     private final OrderRepository orderRepository;
     private final CartRepository cartRepository;
-    private final userService userService; 
-    private final FoodRepository foodRepository; 
+    private final userService userService;
+    private final FoodRepository foodRepository;
     private final DriverSimulatorService deliverySimulationService;
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private RestaurantRepository restaurantRepository;
+
+    @Autowired(required = false)
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired(required = false)
+    private AuthenticationFacade authenticationFacade;
+
+    @Autowired(required = false)
+    private UserRepository userRepository;
 
     private static final String RAZORPAY_ORDERS_URL = "https://api.razorpay.com/v1/orders";
     private static final HttpClient RAZORPAY_HTTP_CLIENT = HttpClient.newHttpClient();
@@ -59,7 +83,11 @@ public class OrderServiceImpl implements OrderService {
     @Value("${razorpay.key.secret}")
     private String razorpayKeySecret;
 
-    private double recalculateAmount(List<OrderItem> orderedItems) {
+    private double round2(double value) {
+        return Math.round(value * 100.0) / 100.0;
+    }
+
+    private double recalculateGroupSubtotal(List<OrderItem> orderedItems) {
         double totalAmount = 0.0;
         for (OrderItem item : orderedItems) {
             FoodEntity foodItem = foodRepository.findById(item.getFoodId())
@@ -71,6 +99,8 @@ public class OrderServiceImpl implements OrderService {
             }
 
             item.setPrice(foodItem.getPrice());
+            item.setRestaurantId(foodItem.getRestaurantId());
+            item.setRestaurantName(foodItem.getRestaurantName());
             if (item.getName() == null || item.getName().isBlank()) {
                 item.setName(foodItem.getName());
             }
@@ -82,29 +112,37 @@ public class OrderServiceImpl implements OrderService {
             }
             totalAmount += foodItem.getPrice() * item.getQuantity();
         }
-        return totalAmount;
-    }
-
-    private OrderEntity convertToEntity(OrderRequest request) {
-        return OrderEntity.builder()
-                .userAddress(request.getUserAddress())
-                .orderedItems(request.getOrderedItems())
-                .email(request.getEmail())
-                .phoneNumber(request.getPhoneNumber())
-                .build();
+        return round2(totalAmount);
     }
 
     private OrderResponse convertOrderEntityToResponse(OrderEntity order) {
+        String accountEmail = order.getAccountEmail();
+        if ((accountEmail == null || accountEmail.isBlank())
+                && order.getUserId() != null && userRepository != null) {
+            accountEmail = userRepository.findById(order.getUserId())
+                    .map(UserEntity::getEmail)
+                    .orElse(null);
+        }
         return OrderResponse.builder()
                 .id(order.getId())
                 .userId(order.getUserId())
+                .checkoutGroupId(order.getCheckoutGroupId())
+                .restaurantId(order.getRestaurantId())
+                .restaurantName(order.getRestaurantName())
                 .userAddress(order.getUserAddress())
+                .subtotal(order.getSubtotal())
+                .taxAmount(order.getTaxAmount())
+                .deliveryFee(order.getDeliveryFee())
                 .amount(order.getAmount())
+                .platformCommission(order.getPlatformCommission())
+                .restaurantPayout(order.getRestaurantPayout())
                 .paymentStatus(order.getPaymentStatus())
                 .orderStatus(order.getOrderStatus())
                 .email(order.getEmail())
+                .accountEmail(accountEmail != null ? accountEmail : order.getEmail())
                 .phoneNumber(order.getPhoneNumber())
                 .orderedItems(order.getOrderedItems())
+                .createdAt(order.getCreatedAt())
                 .build();
     }
 
@@ -120,34 +158,92 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    public OrderResponse getOrderById(String orderId) {
+        OrderEntity order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        AdminUser admin = resolveCurrentAdmin();
+        if (admin != null) {
+            if (!"SUPER_ADMIN".equalsIgnoreCase(admin.getRole())
+                    && admin.getRestaurantId() != null
+                    && !admin.getRestaurantId().equals(order.getRestaurantId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot view another restaurant's order");
+            }
+            return convertOrderEntityToResponse(order);
+        }
+        String loggedInUserId = userService.findByUserId();
+        if (!loggedInUserId.equals(order.getUserId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot access this order");
+        }
+        return convertOrderEntityToResponse(order);
+    }
+
+    @Override
     public void removeOrder(String orderId) {
-       
+        OrderEntity order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        AdminUser admin = resolveCurrentAdmin();
+        if (admin != null) {
+            if (!"SUPER_ADMIN".equalsIgnoreCase(admin.getRole())
+                    && !admin.getRestaurantId().equals(order.getRestaurantId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot delete another restaurant's order");
+            }
+        } else {
+            String loggedInUserId = userService.findByUserId();
+            if (!loggedInUserId.equals(order.getUserId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot delete this order");
+            }
+        }
         orderRepository.deleteById(orderId);
     }
 
     @Override
     public List<OrderResponse> getOrdersOfAllUsers() {
-        List<OrderEntity> list = orderRepository.findAll();
+        return getOrdersOfAllUsers(null);
+    }
+
+    @Override
+    public List<OrderResponse> getOrdersOfAllUsers(String restaurantIdFilter) {
+        AdminUser admin = resolveCurrentAdmin();
+        List<OrderEntity> list;
+        if (admin != null && !"SUPER_ADMIN".equalsIgnoreCase(admin.getRole())) {
+            if (admin.getRestaurantId() == null || admin.getRestaurantId().isBlank()) {
+                return List.of();
+            }
+            list = orderRepository.findByRestaurantId(admin.getRestaurantId());
+        } else if (restaurantIdFilter != null && !restaurantIdFilter.isBlank()) {
+            list = orderRepository.findByRestaurantId(restaurantIdFilter);
+        } else {
+            list = orderRepository.findAll();
+        }
         return list.stream()
+                .sorted(Comparator
+                        .comparing(OrderEntity::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(OrderEntity::getId, Comparator.nullsLast(Comparator.reverseOrder())))
                 .map(this::convertOrderEntityToResponse)
                 .collect(Collectors.toList());
     }
 
     @Override
     public void updateOrderStatus(String orderId, String status) {
+        if (status == null || status.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Order status is required");
+        }
         OrderEntity entity = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Order not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+
+        AdminUser admin = resolveCurrentAdmin();
+        if (admin != null && !"SUPER_ADMIN".equalsIgnoreCase(admin.getRole())
+                && !admin.getRestaurantId().equals(entity.getRestaurantId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot update another restaurant's order");
+        }
+
         entity.setOrderStatus(status);
         orderRepository.save(entity);
 
-       if ("Out for Delivery".equalsIgnoreCase(status)) {
-        System.out.println("✅ Starting driver simulation");
-        deliverySimulationService.startDeliverySimulation(orderId);
-    } else {
-        System.out.println("❌ Status did not match Out for Delivery");
+        if ("Out for Delivery".equalsIgnoreCase(status)) {
+            deliverySimulationService.startDeliverySimulation(orderId);
+        }
     }
-    }
-
 
     @Override
     public PaymentOrderResponse createPaymentOrder(OrderRequest request) {
@@ -165,39 +261,113 @@ public class OrderServiceImpl implements OrderService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cart cannot be empty");
         }
 
-        
-        double subtotal = recalculateAmount(validOrderItems);
-        double tax = subtotal * 0.10;      // 10% tax
-        double shipping = (subtotal > 0) ? 10.00 : 0.00; // $10 shipping
-        double totalAmount = subtotal + tax + shipping;
+        // Validate every item against DB and populate server-authoritative restaurantId & price
+        recalculateGroupSubtotal(validOrderItems);
 
-        
-        OrderEntity newOrder = convertToEntity(request);
-        newOrder.setUserId(loggedInUserId);
-        newOrder.setAmount(totalAmount); // Use the new secure total
-        newOrder.setOrderStatus("Pending Payment");
-        newOrder.setPaymentStatus("pending");
-        newOrder.setOrderedItems(validOrderItems);
-        OrderEntity savedOrder = orderRepository.save(newOrder);
-        String orderId = savedOrder.getId();
+        String accountEmail = null;
+        if (userRepository != null) {
+            accountEmail = userRepository.findById(loggedInUserId)
+                    .map(UserEntity::getEmail)
+                    .orElse(null);
+        }
+        String authoritativeEmail = !isBlank(accountEmail) ? accountEmail : request.getEmail();
 
-        long amountInPaise = Math.round(totalAmount * 100);
+        // Group items by restaurantId for split checkout
+        Map<String, List<OrderItem>> itemsByRestaurant = new LinkedHashMap<>();
+        for (OrderItem item : validOrderItems) {
+            String key = !isBlank(item.getRestaurantId()) ? item.getRestaurantId() : "__default__";
+            itemsByRestaurant.computeIfAbsent(key, ignored -> new ArrayList<>()).add(item);
+        }
+
+        String checkoutGroupId = UUID.randomUUID().toString();
+        Instant now = Instant.now();
+        List<OrderEntity> childOrders = new ArrayList<>();
+
+        for (Map.Entry<String, List<OrderItem>> entry : itemsByRestaurant.entrySet()) {
+            String restaurantKey = entry.getKey();
+            List<OrderItem> groupItems = entry.getValue();
+
+            RestaurantEntity restaurant = null;
+            if (!"__default__".equals(restaurantKey) && restaurantRepository != null) {
+                restaurant = restaurantRepository.findById(restaurantKey)
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND, "Restaurant not found: " + restaurantKey));
+                if (!"ACTIVE".equalsIgnoreCase(restaurant.getStatus())) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT, restaurant.getName() + " is currently unavailable");
+                }
+                if (!restaurant.isOpen()) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT, restaurant.getName() + " is currently closed");
+                }
+            }
+
+            double subtotal = groupItems.stream()
+                    .mapToDouble(i -> i.getPrice() * i.getQuantity())
+                    .sum();
+            subtotal = round2(subtotal);
+            double taxAmount = round2(subtotal * 0.10);
+            double deliveryFee = restaurant != null ? round2(restaurant.getDeliveryFee()) : (subtotal > 0 ? 10.00 : 0.00);
+            double totalAmount = round2(subtotal + taxAmount + deliveryFee);
+            double commissionPercent = restaurant != null ? restaurant.getCommissionPercent() : 0.0;
+            double commission = round2(totalAmount * (commissionPercent / 100.0));
+            double payout = round2(totalAmount - commission);
+
+            String restaurantId = restaurant != null ? restaurant.getId()
+                    : ("__default__".equals(restaurantKey) ? null : restaurantKey);
+            String restaurantName = restaurant != null ? restaurant.getName()
+                    : groupItems.get(0).getRestaurantName();
+
+            OrderEntity child = OrderEntity.builder()
+                    .userId(loggedInUserId)
+                    .checkoutGroupId(checkoutGroupId)
+                    .restaurantId(restaurantId)
+                    .restaurantName(restaurantName)
+                    .userAddress(request.getUserAddress())
+                    .phoneNumber(request.getPhoneNumber())
+                    .email(authoritativeEmail)
+                    .accountEmail(authoritativeEmail)
+                    .orderedItems(groupItems)
+                    .subtotal(subtotal)
+                    .taxAmount(taxAmount)
+                    .deliveryFee(deliveryFee)
+                    .amount(totalAmount)
+                    .platformCommission(commission)
+                    .restaurantPayout(payout)
+                    .orderStatus("Pending Payment")
+                    .paymentStatus("pending")
+                    .createdAt(now)
+                    .build();
+            childOrders.add(orderRepository.save(child));
+        }
+
+        double grandTotal = childOrders.stream().mapToDouble(OrderEntity::getAmount).sum();
+        long amountInPaise = Math.round(grandTotal * 100);
+
         try {
-            String razorpayOrderId = createRazorpayOrder(orderId, amountInPaise);
-            savedOrder.setRazorpayOrderId(razorpayOrderId);
-            orderRepository.save(savedOrder);
+            String razorpayOrderId = createRazorpayOrder(checkoutGroupId, amountInPaise);
+            List<String> orderIds = new ArrayList<>();
+            for (OrderEntity child : childOrders) {
+                child.setRazorpayOrderId(razorpayOrderId);
+                orderRepository.save(child);
+                orderIds.add(child.getId());
+            }
 
             return new PaymentOrderResponse(
                     razorpayKeyId,
                     razorpayOrderId,
                     amountInPaise,
                     "INR",
-                    orderId
+                    checkoutGroupId,
+                    checkoutGroupId,
+                    orderIds
             );
         } catch (RuntimeException exception) {
-            savedOrder.setPaymentStatus("failed");
-            savedOrder.setOrderStatus("Payment Failed");
-            orderRepository.save(savedOrder);
+            for (OrderEntity child : childOrders) {
+                child.setPaymentStatus("failed");
+                child.setOrderStatus("Payment Failed");
+                orderRepository.save(child);
+            }
             throw exception;
         }
     }
@@ -212,15 +382,15 @@ public class OrderServiceImpl implements OrderService {
         }
 
         String loggedInUserId = userService.findByUserId();
-        OrderEntity order = orderRepository.findById(request.getOrderId())
-                .orElseThrow(() -> new RuntimeException("Order not found"));
+        List<OrderEntity> orders = resolveOrdersForPayment(request.getOrderId(), request.getRazorpayOrderId());
 
-        if (!loggedInUserId.equals(order.getUserId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot confirm this order");
-        }
-
-        if (!request.getRazorpayOrderId().equals(order.getRazorpayOrderId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment order does not match");
+        for (OrderEntity order : orders) {
+            if (!loggedInUserId.equals(order.getUserId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot confirm this order");
+            }
+            if (!request.getRazorpayOrderId().equals(order.getRazorpayOrderId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment order does not match");
+            }
         }
 
         if (!isValidRazorpaySignature(
@@ -230,18 +400,16 @@ public class OrderServiceImpl implements OrderService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid payment signature");
         }
 
-        if ("succeeded".equals(order.getPaymentStatus())) {
-            return;
+        for (OrderEntity order : orders) {
+            if (!"succeeded".equals(order.getPaymentStatus())) {
+                order.setRazorpayPaymentId(request.getRazorpayPaymentId());
+                order.setPaymentStatus("succeeded");
+                order.setOrderStatus("Paid");
+                orderRepository.save(order);
+            }
         }
 
-        order.setRazorpayPaymentId(request.getRazorpayPaymentId());
-        order.setPaymentStatus("succeeded"); 
-        order.setOrderStatus("Paid");
-        orderRepository.save(order);
-
-       
-        cartRepository.deleteByUserId(order.getUserId());
-
+        cartRepository.deleteByUserId(loggedInUserId);
     }
 
     @Override
@@ -257,33 +425,63 @@ public class OrderServiceImpl implements OrderService {
         }
 
         String loggedInUserId = userService.findByUserId();
-        OrderEntity order = orderRepository.findById(request.getOrderId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        List<OrderEntity> orders = resolveOrdersForPayment(request.getOrderId(), request.getRazorpayOrderId());
 
-        if (!loggedInUserId.equals(order.getUserId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot update this order");
+        for (OrderEntity order : orders) {
+            if (!loggedInUserId.equals(order.getUserId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot update this order");
+            }
+            if (!request.getRazorpayOrderId().equals(order.getRazorpayOrderId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment order does not match");
+            }
         }
 
-        if (!request.getRazorpayOrderId().equals(order.getRazorpayOrderId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment order does not match");
+        for (OrderEntity order : orders) {
+            String currentStatus = order.getPaymentStatus() == null
+                    ? ""
+                    : order.getPaymentStatus().trim().toLowerCase();
+            if ("succeeded".equals(currentStatus) || "failed".equals(currentStatus)
+                    || "cancelled".equals(currentStatus)) {
+                continue;
+            }
+            order.setPaymentStatus(requestedStatus);
+            order.setOrderStatus("failed".equals(requestedStatus) ? "Payment Failed" : "Payment Cancelled");
+            orderRepository.save(order);
         }
-
-        // Razorpay can emit both payment.failed and modal.ondismiss. Never
-        // overwrite a terminal state or a payment that was already verified.
-        String currentStatus = order.getPaymentStatus() == null
-                ? ""
-                : order.getPaymentStatus().trim().toLowerCase();
-        if ("succeeded".equals(currentStatus) || "failed".equals(currentStatus)
-                || "cancelled".equals(currentStatus)) {
-            return;
-        }
-
-        order.setPaymentStatus(requestedStatus);
-        order.setOrderStatus("failed".equals(requestedStatus) ? "Payment Failed" : "Payment Cancelled");
-        orderRepository.save(order);
     }
 
-    private String createRazorpayOrder(String receipt, long amountInPaise) {
+    private List<OrderEntity> resolveOrdersForPayment(String orderIdOrGroupId, String razorpayOrderId) {
+        List<OrderEntity> byRazorpay = orderRepository.findByRazorpayOrderId(razorpayOrderId);
+        if (byRazorpay != null && !byRazorpay.isEmpty()) {
+            return byRazorpay;
+        }
+        List<OrderEntity> byGroup = orderRepository.findByCheckoutGroupId(orderIdOrGroupId);
+        if (byGroup != null && !byGroup.isEmpty()) {
+            return byGroup;
+        }
+        OrderEntity single = orderRepository.findById(orderIdOrGroupId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        return List.of(single);
+    }
+
+    private AdminUser resolveCurrentAdmin() {
+        if (authenticationFacade == null) {
+            return null;
+        }
+        Authentication auth = authenticationFacade.getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+            return null;
+        }
+        if (auth.getPrincipal() instanceof AdminUser adminUser) {
+            return adminUser;
+        }
+        if (adminUserRepository != null) {
+            return adminUserRepository.findFirstByEmailIgnoreCase(auth.getName()).orElse(null);
+        }
+        return null;
+    }
+
+    protected String createRazorpayOrder(String receipt, long amountInPaise) {
         try {
             String credentials = Base64.getEncoder().encodeToString(
                     (razorpayKeyId + ":" + razorpayKeySecret).getBytes(StandardCharsets.UTF_8));

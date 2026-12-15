@@ -18,6 +18,10 @@ public interface FoodService {
 
     List<FoodResponse> readFoods();
 
+    List<FoodResponse> readFoodsByRestaurant(String restaurantId);
+
+    List<FoodResponse> readMyRestaurantFoods();
+
     FoodResponse readFood(String id);
 
     boolean deleteFile(String filename);

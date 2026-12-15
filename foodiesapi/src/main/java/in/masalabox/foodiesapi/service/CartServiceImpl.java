@@ -4,25 +4,31 @@ package in.masalabox.foodiesapi.service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import in.masalabox.foodiesapi.entity.CartEntity;
 import in.masalabox.foodiesapi.entity.FoodEntity;
+import in.masalabox.foodiesapi.entity.RestaurantEntity;
 import in.masalabox.foodiesapi.io.CartRequest;
 import in.masalabox.foodiesapi.io.CartResponse;
 import in.masalabox.foodiesapi.repository.CartRepository;
 import in.masalabox.foodiesapi.repository.FoodRepository;
-import lombok.AllArgsConstructor;
+import in.masalabox.foodiesapi.repository.RestaurantRepository;
+import lombok.RequiredArgsConstructor;
 
 @Service
-@AllArgsConstructor
+@RequiredArgsConstructor
 public class CartServiceImpl implements CartService{
 
     private final CartRepository cartRepository;
     private final userService userService;
     private final FoodRepository foodRepository;
+
+    @Autowired(required = false)
+    private RestaurantRepository restaurantRepository;
 
     private CartEntity getPrimaryCart(String userId) {
         // Since CartRepository now returns List<CartEntity>, we use it here.
@@ -53,6 +59,17 @@ public class CartServiceImpl implements CartService{
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Food item not found"));
         if (!food.isAvailable()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, food.getName() + " is currently unavailable");
+        }
+        if (food.getRestaurantId() != null && !food.getRestaurantId().isBlank() && restaurantRepository != null) {
+            RestaurantEntity restaurant = restaurantRepository.findById(food.getRestaurantId()).orElse(null);
+            if (restaurant != null) {
+                if (!"ACTIVE".equalsIgnoreCase(restaurant.getStatus())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, restaurant.getName() + " is currently unavailable");
+                }
+                if (!restaurant.isOpen()) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, restaurant.getName() + " is currently closed");
+                }
+            }
         }
         CartEntity cart = getPrimaryCart(loggedInUserId); 
         Map<String, Integer> cartItems = cart.getItems();

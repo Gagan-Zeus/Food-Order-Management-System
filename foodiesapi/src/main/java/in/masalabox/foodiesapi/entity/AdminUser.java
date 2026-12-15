@@ -26,7 +26,11 @@ public class AdminUser implements UserDetails {
     @Indexed(unique = true)
     private String email; 
     private String password; // Hashed password storage
-    private String role = "ADMIN"; 
+    private String role = "RESTAURANT_ADMIN"; // SUPER_ADMIN | RESTAURANT_ADMIN
+
+    @Indexed
+    private String restaurantId;
+    private boolean active = true;
 
     public AdminUser(String name, String email, String password) {
         this.name = name;
@@ -34,12 +38,22 @@ public class AdminUser implements UserDetails {
         this.password = password;
     }
 
+    public AdminUser(String name, String email, String password, String role, String restaurantId) {
+        this.name = name;
+        this.email = email;
+        this.password = password;
+        this.role = role;
+        this.restaurantId = restaurantId;
+        this.active = true;
+    }
+
     // --- UserDetails Implementation ---
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        // Grants the ADMIN role authority
-        return Collections.singletonList(new SimpleGrantedAuthority(this.role));
+        // Normalize legacy "ADMIN" role to "RESTAURANT_ADMIN" while keeping explicit authority
+        String effectiveRole = (this.role == null || this.role.isBlank()) ? "RESTAURANT_ADMIN" : this.role;
+        return Collections.singletonList(new SimpleGrantedAuthority(effectiveRole));
     }
 
     @Override
@@ -58,5 +72,5 @@ public class AdminUser implements UserDetails {
     public boolean isCredentialsNonExpired() { return true; }
 
     @Override
-    public boolean isEnabled() { return true; }
+    public boolean isEnabled() { return this.active; }
 }

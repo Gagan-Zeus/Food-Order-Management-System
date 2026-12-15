@@ -1,6 +1,7 @@
 package in.masalabox.foodiesapi.entity;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import lombok.AllArgsConstructor;
@@ -17,6 +18,9 @@ import lombok.NoArgsConstructor;
 public class FoodEntity {
     @Id
     private String id;
+    @Indexed
+    private String restaurantId;
+    private String restaurantName;
     private String name;
     private String description;
     private double price;

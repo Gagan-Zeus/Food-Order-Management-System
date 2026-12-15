@@ -35,6 +35,9 @@ api.interceptors.response.use(
       localStorage.removeItem("adminToken");
       localStorage.removeItem("adminEmail");
       localStorage.removeItem("adminUserEmail");
+      localStorage.removeItem("adminRole");
+      localStorage.removeItem("adminRestaurantId");
+      localStorage.removeItem("adminRestaurantName");
 
       if (window.location.pathname !== "/admin/login") {
         window.location.replace("/admin/login");

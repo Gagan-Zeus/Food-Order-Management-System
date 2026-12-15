@@ -14,6 +14,7 @@ import MyOrders from "./pages/MyOrders/MyOrders";
 import { useContext } from "react";
 import { StoreContext } from "./context/StoreContext";
 import TrackOrder from "./pages/TrackOrder/TrackOrder";
+import RestaurantMenu from "./pages/RestaurantMenu/RestaurantMenu";
 import "./App.css";
 
 const App = () => {
@@ -29,6 +30,7 @@ const App = () => {
           <Route path="/" element={<Home />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/explore" element={<ExploreFood />} />
+          <Route path="/restaurants/:id" element={<RestaurantMenu />} />
           <Route path="/food/:id" element={<FoodDetails />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/order" element={token ? <PlaceOrder /> : <Login />} />

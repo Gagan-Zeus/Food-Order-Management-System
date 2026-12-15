@@ -36,9 +36,15 @@ export const updateFoodAvailability = async (foodId, available) => {
   return response.data;
 };
 
-export const getFoodList = async () => {
+export const getFoodList = async (restaurantId) => {
   try {
-    const response = await api.get(FOODS_ENDPOINT);
+    const role = localStorage.getItem("adminRole");
+    if (role !== "SUPER_ADMIN") {
+      const response = await api.get("/restaurant/me/foods");
+      return response.data;
+    }
+    const url = restaurantId ? `${FOODS_ENDPOINT}?restaurantId=${encodeURIComponent(restaurantId)}` : FOODS_ENDPOINT;
+    const response = await api.get(url);
     return response.data;
   } catch (error) {
     console.error("Error fetching food list:", error);

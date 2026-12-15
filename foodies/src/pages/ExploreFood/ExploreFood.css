@@ -9,19 +9,49 @@
   gap: 25px;
 }
 
+.explore-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 36px;
+}
+
 .explore-search-wrap {
   display: flex;
+  flex: 1;
+  min-width: 260px;
   align-items: center;
   gap: 12px;
   max-width: 680px;
   min-height: 52px;
-  margin-top: 36px;
   padding: 0 15px;
   color: var(--muted);
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 15px;
   box-shadow: 0 8px 22px rgba(31, 31, 54, 0.04);
+}
+
+.explore-restaurant-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  color: var(--coral);
+}
+
+.explore-restaurant-filter select {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+  outline: 0;
 }
 
 .explore-search-wrap > i {

@@ -1,7 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext } from "react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { fetchFoodList } from "../service/FoodService";
+import { fetchRestaurants } from "../service/restaurantService";
 import {
   addToCart,
   getCartData,
@@ -16,12 +17,22 @@ export const StoreContext = createContext(null);
 export const StoreContextProvider = (props) => {
   const [user, setUser] = useState(null);
   const [foodList, setFoodList] = useState(fallbackFoods);
+  const [restaurants, setRestaurants] = useState([]);
   const [quantities, setQuantities] = useState({});
   const [token, setToken] = useState("");
+
+  const restaurantsById = useMemo(() => {
+    const map = {};
+    for (const r of restaurants) {
+      map[r.id] = r;
+    }
+    return map;
+  }, [restaurants]);
 
   const increaseQty = async (foodId, amount = 1) => {
     const food = foodList.find((item) => String(item.id) === String(foodId));
     if (food && !isFoodAvailable(food)) return;
+    if (food?.restaurantId && restaurantsById[food.restaurantId]?.open === false) return;
     const qty = Number(amount) || 1;
     setQuantities((prev) => ({ ...prev, [foodId]: (prev[foodId] || 0) + qty }));
     if (token) {
@@ -109,6 +120,8 @@ export const StoreContextProvider = (props) => {
 
   const contextValue = {
     foodList,
+    restaurants,
+    restaurantsById,
     increaseQty,
     addItemsToCart,
     decreaseQty,
@@ -126,8 +139,12 @@ export const StoreContextProvider = (props) => {
   useEffect(() => {
     async function loadData() {
       try {
-        const data = await fetchFoodList();
-        setFoodList(data?.length ? data : fallbackFoods);
+        const [foodsData, restaurantsData] = await Promise.all([
+          fetchFoodList(),
+          fetchRestaurants().catch(() => []),
+        ]);
+        setFoodList(foodsData?.length ? foodsData : fallbackFoods);
+        setRestaurants(Array.isArray(restaurantsData) ? restaurantsData : []);
       } catch {
         // Keep the storefront browsable if the API is temporarily offline.
         setFoodList(fallbackFoods);
@@ -161,6 +178,21 @@ export const StoreContextProvider = (props) => {
       }
     }
     loadData();
+
+    const refreshCatalog = async () => {
+      try {
+        const [foodsData, restaurantsData] = await Promise.all([
+          fetchFoodList(),
+          fetchRestaurants().catch(() => []),
+        ]);
+        if (foodsData?.length) setFoodList(foodsData);
+        if (Array.isArray(restaurantsData) && restaurantsData.length) setRestaurants(restaurantsData);
+      } catch {
+        // Ignore transient background refresh errors
+      }
+    };
+    window.addEventListener("focus", refreshCatalog);
+    return () => window.removeEventListener("focus", refreshCatalog);
   }, []);
 
   return (

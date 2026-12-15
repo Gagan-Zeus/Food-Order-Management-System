@@ -13,6 +13,8 @@ import lombok.NoArgsConstructor;
 public class FoodResponse {
 
     private String id;
+    private String restaurantId;
+    private String restaurantName;
     private String name;
     private String description;
     private String imageUrl;

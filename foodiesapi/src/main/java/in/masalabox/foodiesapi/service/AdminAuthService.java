@@ -1,22 +1,21 @@
 package in.masalabox.foodiesapi.service;
 
 import in.masalabox.foodiesapi.entity.AdminUser;
+import in.masalabox.foodiesapi.entity.RestaurantEntity;
 import in.masalabox.foodiesapi.io.AuthenticationRequest;
 import in.masalabox.foodiesapi.io.AuthenticationResponse;
 import in.masalabox.foodiesapi.repository.AdminUserRepository;
+import in.masalabox.foodiesapi.repository.RestaurantRepository;
 import in.masalabox.foodiesapi.util.JwtUtil;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-
-
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AdminAuthService {
@@ -25,66 +24,79 @@ public class AdminAuthService {
     private AdminUserRepository adminUserRepository;
 
     @Autowired
+    private RestaurantRepository restaurantRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
-    @Lazy
     @Autowired
-    private AuthenticationManager authenticationManager; // Required for login
-
-    @Autowired
-    private JwtUtil jwtUtil; // For token generation
+    private JwtUtil jwtUtil;
 
     /**
-     * Handles admin registration, hashing the password and saving to MongoDB.
-     * @param request The request containing name, email, and password.
-     * @return ResponseEntity with success or conflict status.
+     * Public self-registration is disabled; restaurant accounts are created only by Super Admin.
      */
-    public ResponseEntity<String> registerAdmin(AdminUser request) {
-        if (adminUserRepository.findByEmail(request.getEmail()).isPresent()) {
-            return new ResponseEntity<>("Email already registered as an Admin.", HttpStatus.CONFLICT);
+    public AdminUser createRestaurantAdmin(String name, String email, String rawPassword, String restaurantId) {
+        String normalizedEmail = email == null ? "" : email.trim().toLowerCase();
+        if (normalizedEmail.isEmpty() || rawPassword == null || rawPassword.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Admin email and password are required");
+        }
+        if (adminUserRepository.findFirstByEmailIgnoreCase(normalizedEmail).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered as an Admin.");
         }
 
-        // 1. Hash the password
-        String hashedPassword = passwordEncoder.encode(request.getPassword());
-        
-        // 2. Create and save the new admin user
         AdminUser newAdmin = new AdminUser(
-            request.getName(),
-            request.getEmail(),
-            hashedPassword
+                name != null ? name.trim() : "",
+                normalizedEmail,
+                passwordEncoder.encode(rawPassword),
+                "RESTAURANT_ADMIN",
+                restaurantId
         );
-        adminUserRepository.save(newAdmin);
-
-        return new ResponseEntity<>("Admin registered successfully.", HttpStatus.CREATED);
+        return adminUserRepository.save(newAdmin);
     }
 
     /**
-     * Handles admin login, authenticates credentials, and generates a JWT.
-     * @param request The request containing email and password.
-     * @return AuthenticationResponse containing the JWT token.
+     * Authenticates an AdminUser (SUPER_ADMIN or RESTAURANT_ADMIN) directly against adminUsers.
      */
     public AuthenticationResponse loginAdmin(AuthenticationRequest request) {
-        // 1. Authenticate credentials using Spring Security's AuthenticationManager
-        authenticationManager.authenticate(
-            new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
-        );
+        if (request == null || request.getEmail() == null || request.getPassword() == null) {
+            throw new BadCredentialsException("Email and password are required");
+        }
+        String normalizedEmail = request.getEmail().trim().toLowerCase();
+        AdminUser adminUser = adminUserRepository.findFirstByEmailIgnoreCase(normalizedEmail)
+                .orElseThrow(() -> new UsernameNotFoundException("Admin not found with email: " + normalizedEmail));
 
-        // 2. Load the authenticated user (AdminUser implements UserDetails)
-        final AdminUser adminUser = adminUserRepository.findByEmail(request.getEmail())
-            .orElseThrow(() -> new UsernameNotFoundException("Admin not found with email: " + request.getEmail()));
+        if (!passwordEncoder.matches(request.getPassword(), adminUser.getPassword())) {
+            throw new BadCredentialsException("Invalid admin credentials");
+        }
 
-        // 3. Generate JWT
+        if (!adminUser.isEnabled()) {
+            throw new DisabledException("Your restaurant account is currently suspended.");
+        }
+
+        String effectiveRole = (adminUser.getRole() == null || adminUser.getRole().isBlank() || "ADMIN".equals(adminUser.getRole()))
+                ? "RESTAURANT_ADMIN"
+                : adminUser.getRole();
+
+        String restaurantName = null;
+        if ("RESTAURANT_ADMIN".equals(effectiveRole) && adminUser.getRestaurantId() != null) {
+            RestaurantEntity restaurant = restaurantRepository.findById(adminUser.getRestaurantId()).orElse(null);
+            if (restaurant != null) {
+                if ("SUSPENDED".equalsIgnoreCase(restaurant.getStatus())) {
+                    throw new DisabledException("This restaurant is currently suspended by Super Admin.");
+                }
+                restaurantName = restaurant.getName();
+            }
+        }
+
         final String jwt = jwtUtil.generateToken(adminUser);
-
-        // 4. Return the JWT in the response structure
-        return new AuthenticationResponse(jwt, adminUser.getEmail());
+        return new AuthenticationResponse(jwt, adminUser.getEmail(), effectiveRole, adminUser.getRestaurantId(), restaurantName);
     }
 
-    /**
-     * Loads admin user details by email for internal use (e.g., security filters).
-     */
     public AdminUser loadAdminByEmail(String email) {
-        return adminUserRepository.findByEmail(email)
-            .orElseThrow(() -> new UsernameNotFoundException("Admin user not found: " + email));
+        if (email == null || email.isBlank()) {
+            throw new UsernameNotFoundException("Admin email cannot be empty");
+        }
+        return adminUserRepository.findFirstByEmailIgnoreCase(email.trim().toLowerCase())
+                .orElseThrow(() -> new UsernameNotFoundException("Admin user not found: " + email));
     }
 }

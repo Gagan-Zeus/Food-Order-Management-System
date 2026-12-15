@@ -1,13 +1,19 @@
 package in.masalabox.foodiesapi.io;
 
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 @Data
 @Builder
+@AllArgsConstructor
+@NoArgsConstructor
 public class OrderItem {
 
     private String foodId;
+    private String restaurantId;
+    private String restaurantName;
     private int quantity;
     private double price;
     private String category;

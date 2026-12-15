@@ -4,24 +4,45 @@ import { StoreContext } from "../../context/StoreContext";
 import { isFoodAvailable } from "../../util/foodAvailability";
 import "./FoodItem.css";
 
-const FoodItem = ({ name, description, id, imageUrl, price, category, available }) => {
-  const { increaseQty, decreaseQty, quantities } = useContext(StoreContext);
+const FoodItem = ({ name, description, id, imageUrl, price, category, available, restaurantId, restaurantName }) => {
+  const { increaseQty, decreaseQty, quantities, restaurantsById } = useContext(StoreContext);
   const quantity = quantities?.[id] ?? 0;
-  const isAvailable = isFoodAvailable({ available });
+  const restaurant = restaurantId ? restaurantsById?.[restaurantId] : null;
+  const resolvedRestaurantName = restaurant?.name || restaurantName;
+  const prepMinutes = restaurant?.estimatedPrepMinutes;
+  const isRestaurantOpen = restaurant ? restaurant.open !== false : true;
+  const isAvailable = isFoodAvailable({ available }) && isRestaurantOpen;
 
   return (
     <article className="food-card">
       <Link to={`/food/${id}`} className="food-image-link">
         <div className="food-image-wrap">
           <img src={imageUrl} alt={name} className="food-card-image" />
-          {isAvailable ? <span className="food-favourite" aria-hidden="true"><i className="bi bi-heart" /></span> : <span className="food-unavailable-badge">Currently unavailable</span>}
+          {!isRestaurantOpen ? (
+            <span className="food-unavailable-badge">Kitchen closed</span>
+          ) : isAvailable ? (
+            <span className="food-favourite" aria-hidden="true"><i className="bi bi-heart" /></span>
+          ) : (
+            <span className="food-unavailable-badge">Currently unavailable</span>
+          )}
         </div>
       </Link>
       <div className="food-card-body">
         <div className="food-card-meta">
           <span>{category || "Chef's special"}</span>
-          <span><i className="bi bi-star-fill" /> 4.8</span>
+          <span>
+            <i className={prepMinutes ? "bi bi-clock" : "bi bi-star-fill"} />{" "}
+            {prepMinutes ? `~${prepMinutes} min` : "4.8"}
+          </span>
         </div>
+        {resolvedRestaurantName && (
+          <Link
+            to={restaurantId ? `/restaurants/${restaurantId}` : "/explore"}
+            className="food-card-restaurant"
+          >
+            <i className="bi bi-shop" aria-hidden="true" /> {resolvedRestaurantName}
+          </Link>
+        )}
         <Link to={`/food/${id}`} className="food-card-title">{name}</Link>
         <p className="food-card-description">{description || "A delicious favourite from our kitchen."}</p>
         <div className="food-card-footer">

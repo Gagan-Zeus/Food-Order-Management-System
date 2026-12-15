@@ -2,6 +2,151 @@
   padding-bottom: 64px;
 }
 
+.restaurants-showcase {
+  margin-bottom: 28px;
+}
+
+.restaurant-reset-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.restaurant-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+}
+
+.restaurant-card {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.restaurant-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px rgba(30, 30, 52, 0.07);
+}
+
+.restaurant-card.is-selected {
+  border-color: var(--coral);
+  box-shadow: 0 0 0 2px rgba(240, 68, 61, 0.14);
+}
+
+.restaurant-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.restaurant-status-pill {
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.restaurant-status-pill.is-open {
+  background: #eaf5ee;
+  color: #35764c;
+}
+
+.restaurant-status-pill.is-closed {
+  background: #fdecec;
+  color: #b43c35;
+}
+
+.restaurant-prep {
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.restaurant-card h3 {
+  margin: 0 0 4px;
+  font-family: "Manrope", sans-serif;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.restaurant-cuisines {
+  margin: 0 0 6px;
+  font-size: 0.7rem;
+  color: var(--coral);
+  font-weight: 700;
+}
+
+.restaurant-desc {
+  margin: 0 0 14px;
+  font-size: 0.72rem;
+  color: var(--muted);
+  line-height: 1.45;
+  flex: 1;
+}
+
+.restaurant-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed #ececf0;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.restaurant-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.restaurant-filter-btn {
+  border: 1px solid var(--line);
+  background: #f8f8fa;
+  color: var(--ink);
+  font-size: 0.68rem;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+
+.restaurant-visit-link {
+  color: var(--coral);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.split-cart-banner {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff5f3;
+  color: #c93b35;
+  font-size: 0.7rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-restaurant-tag {
+  display: block;
+  font-size: 0.65rem;
+  color: var(--coral);
+  font-weight: 600;
+}
+
 .home-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 306px;

@@ -1,8 +1,8 @@
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import "./PlaceOrder.css";
 import { assets } from "../../assets/assets";
 import { StoreContext } from "../../context/StoreContext";
-import { calculateCartTotals, getCartItemCount } from "../../util/cartUtils";
+import { calculateCartTotals, getCartItemCount, groupCartByRestaurant } from "../../util/cartUtils";
 import { isFoodAvailable } from "../../util/foodAvailability";
 import api from "../../api/axiosConfig";
 import { Link, useNavigate } from "react-router-dom";
@@ -10,18 +10,34 @@ import { toast } from "react-toastify";
 import { STATE_CITY_DATA, STATES } from "../../util/stateCityData";
 
 const PlaceOrder = () => {
-  const { foodList, quantities, clearCart } = useContext(StoreContext);
+  const { foodList, restaurantsById, quantities, clearCart, user } = useContext(StoreContext);
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const paymentStatusReported = useRef(false);
   const [data, setData] = useState({
-    firstName: "", lastName: "", email: "", phoneNumber: "", address: "", state: "", city: "", zip: "",
+    firstName: "", lastName: "", email: user?.email || "", phoneNumber: "", address: "", state: "", city: "", zip: "",
   });
+
+  useEffect(() => {
+    if (user?.email) {
+      setData((prev) => ({ ...prev, email: user.email }));
+    }
+  }, [user?.email]);
 
   const cartItems = foodList.filter((food) => quantities[food.id] > 0);
   const unavailableCartItems = cartItems.filter((food) => !isFoodAvailable(food));
   const itemCount = getCartItemCount(cartItems, quantities);
-  const { subtotal, shipping, tax, total } = calculateCartTotals(cartItems, quantities);
+  const { subtotal, shipping, tax, total } = calculateCartTotals(
+    cartItems,
+    quantities,
+    restaurantsById
+  );
+  const { groups: restaurantGroups } = groupCartByRestaurant(
+    cartItems,
+    quantities,
+    restaurantsById
+  );
+  const closedRestaurants = restaurantGroups.filter((g) => !g.isOpen);
   const availableCities = data.state ? STATE_CITY_DATA[data.state] || [] : [];
 
   const onChangeHandler = (event) => {
@@ -46,10 +62,11 @@ const PlaceOrder = () => {
 
     setIsSubmitting(true);
     paymentStatusReported.current = false;
+    const effectiveEmail = user?.email || data.email;
     const orderData = {
       userAddress: `${data.firstName} ${data.lastName}, ${data.address}, ${data.city}, ${data.state}, ${data.zip}`,
       phoneNumber: data.phoneNumber,
-      email: data.email,
+      email: effectiveEmail,
       orderedItems: cartItems.map((item) => ({
         foodId: item.id,
         quantity: quantities[item.id],
@@ -162,7 +179,7 @@ const PlaceOrder = () => {
               <label>Last name<input type="text" name="lastName" placeholder="Sharma" required value={data.lastName} onChange={onChangeHandler} /></label>
             </div>
             <div className="foodly-checkout__fields foodly-checkout__fields--two">
-              <label>Email address<input type="email" name="email" placeholder="you@example.com" required value={data.email} onChange={onChangeHandler} /></label>
+              <label>Email address<input type="email" name="email" placeholder="you@example.com" required value={user?.email || data.email} readOnly={Boolean(user?.email)} autoComplete="off" onChange={onChangeHandler} /></label>
               <label>Phone number<input type="tel" name="phoneNumber" inputMode="tel" placeholder="10 digit number" required value={data.phoneNumber} onChange={onChangeHandler} /></label>
             </div>
             <label>Street address<input type="text" name="address" placeholder="House number, street, apartment..." required value={data.address} onChange={onChangeHandler} /></label>
@@ -172,14 +189,41 @@ const PlaceOrder = () => {
               <label>ZIP code<input type="text" name="zip" inputMode="numeric" placeholder="700001" required value={data.zip} onChange={onChangeHandler} /></label>
             </div>
             <div className="foodly-checkout__payment-note"><i className="bi bi-shield-check" aria-hidden="true" /><span><strong>Safe and sound.</strong> You’ll complete payment securely with Razorpay.</span></div>
-            <button className="foodly-checkout__submit" type="submit" disabled={cartItems.length === 0 || unavailableCartItems.length > 0 || isSubmitting}>{isSubmitting ? <><span className="foodly-checkout__spinner" aria-hidden="true" /> Opening secure checkout...</> : <>Continue to payment <i className="bi bi-arrow-right" aria-hidden="true" /></>}</button>
+            <button className="foodly-checkout__submit" type="submit" disabled={cartItems.length === 0 || unavailableCartItems.length > 0 || closedRestaurants.length > 0 || isSubmitting}>{isSubmitting ? <><span className="foodly-checkout__spinner" aria-hidden="true" /> Opening secure checkout...</> : <>Continue to payment <i className="bi bi-arrow-right" aria-hidden="true" /></>}</button>
           </form>
         </section>
 
         <aside className="foodly-checkout__summary" aria-labelledby="checkout-summary-heading">
           <div className="foodly-checkout__summary-top"><h2 id="checkout-summary-heading">Your order</h2><span>{itemCount} {itemCount === 1 ? "item" : "items"}</span></div>
-          {cartItems.length === 0 ? <div className="foodly-checkout__summary-empty"><i className="bi bi-bag" aria-hidden="true" /><p>Your cart is empty.</p><Link to="/explore">Explore the menu</Link></div> : <ul className="foodly-checkout__order-list">{cartItems.map((item) => <li key={item.id}><span><strong>{item.name}</strong><small>Qty {quantities[item.id]}</small></span><b>₹{(item.price * quantities[item.id]).toFixed(2)}</b></li>)}</ul>}
-          <dl className="foodly-checkout__totals"><div><dt>Subtotal</dt><dd>₹{subtotal.toFixed(2)}</dd></div><div><dt>Delivery fee</dt><dd>₹{shipping.toFixed(2)}</dd></div><div><dt>Tax (10%)</dt><dd>₹{tax.toFixed(2)}</dd></div><div className="foodly-checkout__total"><dt>Total <small>INR</small></dt><dd>₹{total.toFixed(2)}</dd></div></dl>
+          {closedRestaurants.length > 0 && (
+            <p className="foodly-cart__error" role="alert" style={{ marginBottom: "12px" }}>
+              {closedRestaurants.map((g) => g.restaurantName).join(", ")} {closedRestaurants.length === 1 ? "is" : "are"} currently closed.
+            </p>
+          )}
+          {restaurantGroups.length > 1 && (
+            <p className="split-cart-banner" style={{ marginBottom: "12px" }}>
+              <i className="bi bi-diagram-3" aria-hidden="true" /> Split checkout across {restaurantGroups.length} restaurants (1 combined payment)
+            </p>
+          )}
+          {cartItems.length === 0 ? <div className="foodly-checkout__summary-empty"><i className="bi bi-bag" aria-hidden="true" /><p>Your cart is empty.</p><Link to="/explore">Explore the menu</Link></div> : <ul className="foodly-checkout__order-list">{cartItems.map((item) => {
+            const rest = restaurantsById?.[item.restaurantId];
+            const restName = rest?.name || item.restaurantName;
+            const prep = rest?.estimatedPrepMinutes;
+            return (
+              <li key={item.id}>
+                <span>
+                  <strong>{item.name}</strong>
+                  <small>
+                    Qty {quantities[item.id]}
+                    {restName ? ` · ${restName}` : ""}
+                    {prep ? ` · ~${prep} min` : ""}
+                  </small>
+                </span>
+                <b>₹{(item.price * quantities[item.id]).toFixed(2)}</b>
+              </li>
+            );
+          })}</ul>}
+          <dl className="foodly-checkout__totals"><div><dt>Subtotal</dt><dd>₹{subtotal.toFixed(2)}</dd></div><div><dt>Delivery fee{restaurantGroups.length > 1 ? ` (${restaurantGroups.length} kitchens)` : ""}</dt><dd>₹{shipping.toFixed(2)}</dd></div><div><dt>Tax (10%)</dt><dd>₹{tax.toFixed(2)}</dd></div><div className="foodly-checkout__total"><dt>Total <small>INR</small></dt><dd>₹{total.toFixed(2)}</dd></div></dl>
           <p className="foodly-checkout__no-discount"><i className="bi bi-stars" aria-hidden="true" /> Freshly calculated from your order</p>
         </aside>
       </div>
